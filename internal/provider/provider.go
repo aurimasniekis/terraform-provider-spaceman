@@ -153,6 +153,7 @@ func (p *spacemanProvider) Resources(context.Context) []func() resource.Resource
 		newUserResource,
 		newUserGrantsResource,
 		newUserIdentityResource,
+		newAPITokenResource,
 		newHarborPilotConnectionResource,
 		newSpaceHarborPilotResource,
 		newTelegramBotResource,

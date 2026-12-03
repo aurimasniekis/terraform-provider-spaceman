@@ -5,6 +5,15 @@ All notable changes to this provider are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+- `spaceman_api_token`: issues a SpaceMan API token for an external service (SpaceMan ADR-0116, which reverses
+  "Terraform does not manage API tokens"). The secret is the sensitive, computed `token`, set only when the token is
+  created and kept in the state, so the state backend must be protected. Grants are role grants checked at plan time
+  against the provider's user and token (ADR-0019); the root token and a token issued by a token are refused.
+  A change of `name`, `grants`, `expires_in_days` or `rotation` replaces the token (works with
+  `create_before_destroy`); destroy revokes it; a token revoked or expired outside Terraform is created again. Import
+  takes the token ID and adopts no secret. Works with any SpaceMan that has `parent_token_id` on tokens (0.1.0 or later).
+
 ## [0.1.13] - 2026-11-21
 
 Needs SpaceMan 0.1.17 or later for the items below (SpaceMan ADR-0106). Configurations that do not use them keep working
