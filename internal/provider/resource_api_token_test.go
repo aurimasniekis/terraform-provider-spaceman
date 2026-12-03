@@ -288,14 +288,21 @@ func TestAPITokenCheckIssuableSkipsUnknown(t *testing.T) {
 	f := &fakeTokens{userGrants: []client.TokenGrant{{Role: "viewer", Domain: "*"}}, sessionID: "atk_provider",
 		tokens: []*client.APIToken{{ID: "atk_provider", Grants: []client.TokenGrant{{Role: "viewer", Domain: "*"}}}}}
 	r := f.start(t)
+	objWith := func(role, domain types.String, perms types.Set) attr.Value {
+		return types.ObjectValueMust(tokenGrantType.AttrTypes, map[string]attr.Value{"role": role, "domain": domain, "permissions": perms})
+	}
 	obj := func(role, domain types.String) attr.Value {
-		return types.ObjectValueMust(tokenGrantType.AttrTypes, map[string]attr.Value{"role": role, "domain": domain, "permissions": types.SetNull(types.StringType)})
+		return objWith(role, domain, types.SetNull(types.StringType))
 	}
 	unknown := types.StringUnknown()
 	for name, elems := range map[string][]attr.Value{
 		"unknown domain": {obj(types.StringValue("operator"), unknown)},
 		"unknown role":   {obj(unknown, types.StringValue("spc_new"))},
 		"both unknown":   {obj(unknown, unknown)},
+		// Permissions unknown until apply: the whole set, or one element of a known set.
+		"unknown permissions": {objWith(types.StringValue("operator"), types.StringValue("*"), types.SetUnknown(types.StringType))},
+		"unknown permission element": {objWith(types.StringValue("operator"), types.StringValue("*"),
+			types.SetValueMust(types.StringType, []attr.Value{unknown}))},
 	} {
 		_, m := apiTokenPlan(t, r, "viewer")
 		m.Grants = types.SetValueMust(tokenGrantType, elems)
