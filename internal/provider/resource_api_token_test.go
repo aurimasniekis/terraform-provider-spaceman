@@ -24,7 +24,7 @@ import (
 func TestAPITokenReplaces(t *testing.T) {
 	days := types.Int64Value
 	none := types.Int64Null()
-	g := func(role string) types.Set { return grantsValue([]client.GrantInput{{Role: role, Domain: "*"}}) }
+	g := func(role string) types.Set { return tokenGrantsValue([]client.TokenGrant{{Role: role, Domain: "*"}}) }
 	model := func(name, role, rotation string, d types.Int64, never bool, secret string) *apiTokenModel {
 		m := &apiTokenModel{Name: types.StringValue(name), Grants: g(role), Rotation: types.StringNull(), ExpiresInDays: d,
 			NeverExpires: types.BoolValue(never), Token: types.StringNull()}
@@ -67,7 +67,7 @@ func TestAPITokenReplaces(t *testing.T) {
 }
 
 func TestGrantCovered(t *testing.T) {
-	held := []client.GrantInput{{Role: "operator", Domain: "spc_a"}, {Role: "viewer", Domain: "*"}}
+	held := []client.TokenGrant{{Role: "operator", Domain: "spc_a"}, {Role: "viewer", Domain: "*"}}
 	for _, c := range []struct {
 		role, domain string
 		want         bool
@@ -75,7 +75,7 @@ func TestGrantCovered(t *testing.T) {
 		{"viewer", "spc_b", true}, {"viewer", "*", true}, {"operator", "spc_a", true}, {"viewer", "spc_a", true},
 		{"operator", "spc_b", false}, {"operator", "*", false}, {"admin", "spc_a", false}, {"owner", "spc_a", false},
 	} {
-		if got := grantCovered(held, client.GrantInput{Role: c.role, Domain: c.domain}); got != c.want {
+		if got := tokenGrantCovered(held, tokenGrant{TokenGrant: client.TokenGrant{Role: c.role, Domain: c.domain}}); got != c.want {
 			t.Errorf("%s in %s: covered = %v, want %v", c.role, c.domain, got, c.want)
 		}
 	}
@@ -85,7 +85,7 @@ func TestGrantCovered(t *testing.T) {
 type fakeTokens struct {
 	mu         sync.Mutex
 	root       bool
-	userGrants []client.GrantInput
+	userGrants []client.TokenGrant
 	sessionID  string
 	tokens     []*client.APIToken
 	secret     string // the secret POST /tokens returns
@@ -152,7 +152,7 @@ func apiTokenPlan(t *testing.T, r *apiTokenResource, role string) (tfsdk.Plan, a
 	ctx := context.Background()
 	var sr resource.SchemaResponse
 	r.Schema(ctx, resource.SchemaRequest{}, &sr)
-	m := apiTokenModel{ID: types.StringUnknown(), Name: types.StringValue("svc"), Grants: grantsValue([]client.GrantInput{{Role: role, Domain: "*"}}),
+	m := apiTokenModel{ID: types.StringUnknown(), Name: types.StringValue("svc"), Grants: tokenGrantsValue([]client.TokenGrant{{Role: role, Domain: "*"}}),
 		ExpiresInDays: types.Int64Null(), NeverExpires: types.BoolValue(true), Rotation: types.StringValue("1"), Token: types.StringUnknown(),
 		Hint: types.StringUnknown(), UserID: types.StringUnknown(), ParentTokenID: types.StringUnknown(), CreatedAt: types.StringUnknown(),
 		ExpiresAt: types.StringUnknown()}
@@ -177,7 +177,7 @@ func TestAPITokenSecretOnlyInState(t *testing.T) {
 	var logs bytes.Buffer
 	ctx := tflogtest.RootLogger(context.Background(), &logs)
 	secret := "spaceman_at_" + randHex(20)
-	f := &fakeTokens{userGrants: []client.GrantInput{{Role: "admin", Domain: "*"}}, sessionID: "atk_provider", secret: secret}
+	f := &fakeTokens{userGrants: []client.TokenGrant{{Role: "admin", Domain: "*"}}, sessionID: "atk_provider", secret: secret}
 	r := f.start(t)
 	var all diagnostics
 
@@ -247,12 +247,12 @@ func TestAPITokenSecretOnlyInState(t *testing.T) {
 }
 
 func TestAPITokenCheckIssuable(t *testing.T) {
-	admin := []client.GrantInput{{Role: "admin", Domain: "*"}}
-	viewer := []client.GrantInput{{Role: "viewer", Domain: "*"}}
+	admin := []client.TokenGrant{{Role: "admin", Domain: "*"}}
+	viewer := []client.TokenGrant{{Role: "viewer", Domain: "*"}}
 	for _, c := range []struct {
 		name       string
 		root       bool
-		user, tok  []client.GrantInput
+		user, tok  []client.TokenGrant
 		parent     string
 		role, want string
 	}{
@@ -285,11 +285,11 @@ func TestAPITokenCheckIssuable(t *testing.T) {
 }
 
 func TestAPITokenCheckIssuableSkipsUnknown(t *testing.T) {
-	f := &fakeTokens{userGrants: []client.GrantInput{{Role: "viewer", Domain: "*"}}, sessionID: "atk_provider",
-		tokens: []*client.APIToken{{ID: "atk_provider", Grants: []client.GrantInput{{Role: "viewer", Domain: "*"}}}}}
+	f := &fakeTokens{userGrants: []client.TokenGrant{{Role: "viewer", Domain: "*"}}, sessionID: "atk_provider",
+		tokens: []*client.APIToken{{ID: "atk_provider", Grants: []client.TokenGrant{{Role: "viewer", Domain: "*"}}}}}
 	r := f.start(t)
 	obj := func(role, domain types.String) attr.Value {
-		return types.ObjectValueMust(grantType.AttrTypes, map[string]attr.Value{"role": role, "domain": domain})
+		return types.ObjectValueMust(tokenGrantType.AttrTypes, map[string]attr.Value{"role": role, "domain": domain, "permissions": types.SetNull(types.StringType)})
 	}
 	unknown := types.StringUnknown()
 	for name, elems := range map[string][]attr.Value{
@@ -298,7 +298,7 @@ func TestAPITokenCheckIssuableSkipsUnknown(t *testing.T) {
 		"both unknown":   {obj(unknown, unknown)},
 	} {
 		_, m := apiTokenPlan(t, r, "viewer")
-		m.Grants = types.SetValueMust(grantType, elems)
+		m.Grants = types.SetValueMust(tokenGrantType, elems)
 		var d diagnostics
 		r.checkIssuable(context.Background(), &m, &d)
 		if d.HasError() {
@@ -307,7 +307,7 @@ func TestAPITokenCheckIssuableSkipsUnknown(t *testing.T) {
 	}
 	// A known element beside an unknown one is still checked.
 	_, m := apiTokenPlan(t, r, "viewer")
-	m.Grants = types.SetValueMust(grantType, []attr.Value{obj(types.StringValue("operator"), types.StringValue("*")), obj(unknown, unknown)})
+	m.Grants = types.SetValueMust(tokenGrantType, []attr.Value{obj(types.StringValue("operator"), types.StringValue("*")), obj(unknown, unknown)})
 	var d diagnostics
 	r.checkIssuable(context.Background(), &m, &d)
 	if !strings.Contains(diagText(d), "Grant exceeds the provider user's grants") {
@@ -317,7 +317,7 @@ func TestAPITokenCheckIssuableSkipsUnknown(t *testing.T) {
 
 func TestAPITokenRefusesOwnToken(t *testing.T) {
 	ctx := context.Background()
-	f := &fakeTokens{userGrants: []client.GrantInput{{Role: "admin", Domain: "*"}}, sessionID: "atk_provider",
+	f := &fakeTokens{userGrants: []client.TokenGrant{{Role: "admin", Domain: "*"}}, sessionID: "atk_provider",
 		tokens: []*client.APIToken{{ID: "atk_provider", Name: "own", UserID: "usr_1", NeverExpires: true}}}
 	r := f.start(t)
 	const want = "Cannot manage the provider's own API token"
@@ -333,11 +333,10 @@ func TestAPITokenRefusesOwnToken(t *testing.T) {
 		t.Errorf("import: %s", diagText(iresp.Diagnostics))
 	}
 
-	plan, _ := apiTokenPlan(t, r, "viewer")
 	var sr resource.SchemaResponse
 	r.Schema(ctx, resource.SchemaRequest{}, &sr)
 	st := tfsdk.State{Schema: sr.Schema}
-	st.Set(ctx, &apiTokenModel{ID: types.StringValue("atk_provider"), Name: types.StringValue("own"), Grants: grantsValue(nil),
+	st.Set(ctx, &apiTokenModel{ID: types.StringValue("atk_provider"), Name: types.StringValue("own"), Grants: tokenGrantsValue(nil),
 		Rotation: types.StringNull(), ExpiresInDays: types.Int64Null(), NeverExpires: types.BoolValue(true), Token: types.StringNull(),
 		Hint: types.StringValue(""), UserID: types.StringValue("usr_1"), ParentTokenID: types.StringValue(""),
 		CreatedAt: types.StringValue(""), ExpiresAt: types.StringValue("")})
@@ -346,12 +345,151 @@ func TestAPITokenRefusesOwnToken(t *testing.T) {
 	if !strings.Contains(diagText(rresp.Diagnostics), want) {
 		t.Errorf("read: %s", diagText(rresp.Diagnostics))
 	}
-	_ = plan
+
+	dresp := resource.DeleteResponse{State: st}
+	r.Delete(ctx, resource.DeleteRequest{State: st}, &dresp)
+	if !strings.Contains(diagText(dresp.Diagnostics), want) {
+		t.Errorf("delete: %s", diagText(dresp.Diagnostics))
+	}
 
 	// Another token imports fine.
 	iresp = newImp()
 	r.ImportState(ctx, resource.ImportStateRequest{ID: "atk_other"}, &iresp)
 	if iresp.Diagnostics.HasError() {
 		t.Errorf("other token refused: %s", diagText(iresp.Diagnostics))
+	}
+}
+
+func TestAPITokenGrantsValueNormalizes(t *testing.T) {
+	ctx := context.Background()
+	// SpaceMan echoes a whole-role grant without permissions and a scoped one sorted: both compare equal to the plan.
+	got := tokenGrantsValue([]client.TokenGrant{{Role: "operator", Domain: "*", Permissions: []string{"inbox:read_own", "inbox:write"}}, {Role: "viewer", Domain: "spc_a"}})
+	var ms []tokenGrantModel
+	if d := got.ElementsAs(ctx, &ms, false); d.HasError() {
+		t.Fatal(d)
+	}
+	nulls := 0
+	for _, m := range ms {
+		if m.Permissions.IsNull() {
+			nulls++
+		}
+	}
+	if len(ms) != 2 || nulls != 1 {
+		t.Fatalf("grants %v: want one whole-role grant (null permissions) and one scoped", got)
+	}
+	// The planned value is a set, so its order does not matter, and it is read back sorted.
+	planned := readTokenGrants(ctx, got, &diagnostics{})
+	for _, g := range planned {
+		if g.Role == "operator" && strings.Join(g.Permissions, ",") != "inbox:read_own,inbox:write" {
+			t.Errorf("permissions %v", g.Permissions)
+		}
+	}
+	a := tokenGrantsValue([]client.TokenGrant{{Role: "operator", Domain: "*", Permissions: []string{"inbox:write", "inbox:read_own"}}})
+	b := tokenGrantsValue([]client.TokenGrant{{Role: "operator", Domain: "*", Permissions: []string{"inbox:read_own", "inbox:write"}}})
+	if !a.Equal(b) {
+		t.Errorf("sets differ by order: %v vs %v", a, b)
+	}
+}
+
+func TestTokenGrantCoveredScoped(t *testing.T) {
+	g := func(role, domain string, perms ...string) client.TokenGrant {
+		return client.TokenGrant{Role: role, Domain: domain, Permissions: perms}
+	}
+	want := func(role, domain string, perms ...string) tokenGrant {
+		return tokenGrant{TokenGrant: g(role, domain, perms...)}
+	}
+	requester := []string{"inbox:write", "inbox:read_own", "queue:read_own"}
+	cases := []struct {
+		name string
+		held []client.TokenGrant
+		want tokenGrant
+		ok   bool
+	}{
+		{"operator * covers the requester's set", []client.TokenGrant{g("operator", "*")}, want("operator", "*", requester...), true},
+		{"admin covers it", []client.TokenGrant{g("admin", "*")}, want("operator", "*", requester...), true},
+		{"operator in a space does not cover *", []client.TokenGrant{g("operator", "spc_a")}, want("operator", "*", requester...), false},
+		{"operator in a space covers that space", []client.TokenGrant{g("operator", "spc_a")}, want("operator", "spc_a", requester...), true},
+		{"viewer lacks inbox:write", []client.TokenGrant{g("viewer", "*")}, want("operator", "*", requester...), false},
+		{"viewer holds the own reads", []client.TokenGrant{g("viewer", "*")}, want("viewer", "*", "inbox:read_own", "queue:read_own"), true},
+		{"a narrowed holder covers the same list", []client.TokenGrant{g("operator", "*", requester...)}, want("operator", "*", requester...), true},
+		{"a narrowed holder lacking one does not", []client.TokenGrant{g("operator", "*", "inbox:write")}, want("operator", "*", requester...), false},
+		{"two narrowed holders together hold both", []client.TokenGrant{g("operator", "*", "inbox:write"), g("viewer", "*", "inbox:read_own", "queue:read_own")}, want("operator", "*", requester...), true},
+		{"a narrowed holder never covers a whole role", []client.TokenGrant{g("operator", "*", requester...)}, want("viewer", "*"), false},
+		{"unknown names are left to SpaceMan", []client.TokenGrant{g("viewer", "*")}, want("operator", "*", "future:thing"), true},
+	}
+	for _, c := range cases {
+		if got := tokenGrantCovered(c.held, c.want); got != c.ok {
+			t.Errorf("%s: covered = %v, want %v", c.name, got, c.ok)
+		}
+	}
+}
+
+func TestScopeProblem(t *testing.T) {
+	for _, c := range []struct {
+		g    tokenGrant
+		want string
+	}{
+		{tokenGrant{TokenGrant: client.TokenGrant{Role: "operator", Domain: "*", Permissions: []string{"inbox:write", "inbox:read_own", "queue:read_own"}}}, ""},
+		{tokenGrant{TokenGrant: client.TokenGrant{Role: "viewer", Domain: "*", Permissions: []string{"inbox:write"}}}, "not held by the role viewer"},
+		{tokenGrant{TokenGrant: client.TokenGrant{Role: "admin", Domain: "spc_a", Permissions: []string{"user:write"}}}, "only effective in the domain"},
+		{tokenGrant{TokenGrant: client.TokenGrant{Role: "viewer", Domain: "*", Permissions: []string{"nope:nope"}}}, ""},
+	} {
+		if got := scopeProblem(c.g); (c.want == "") != (got == "") || !strings.Contains(got, c.want) {
+			t.Errorf("%v: %q, want %q", c.g, got, c.want)
+		}
+	}
+}
+
+// A scoped grant is checked at plan time against the provider user's and token's grants, as SpaceMan 0.1.23 does.
+func TestAPITokenCheckIssuableScoped(t *testing.T) {
+	ctx := context.Background()
+	operator := []client.TokenGrant{{Role: "operator", Domain: "*"}}
+	viewer := []client.TokenGrant{{Role: "viewer", Domain: "*"}}
+	scoped := []client.TokenGrant{{Role: "operator", Domain: "*", Permissions: []string{"inbox:write", "inbox:read_own", "queue:read_own"}}}
+	for _, c := range []struct {
+		name      string
+		user, tok []client.TokenGrant
+		grants    []client.TokenGrant
+		want      string
+	}{
+		{"covered by user and token", operator, operator, scoped, ""},
+		{"user lacks inbox:write", viewer, operator, scoped, "Grant exceeds the provider user's grants"},
+		{"token lacks inbox:write", operator, viewer, scoped, "Grant exceeds the provider token's grants"},
+		{"token is itself scoped, narrower", operator, []client.TokenGrant{{Role: "operator", Domain: "*", Permissions: []string{"inbox:write"}}}, scoped, "Grant exceeds the provider token's grants"},
+		{"role cannot hold the permission", operator, operator, []client.TokenGrant{{Role: "viewer", Domain: "*", Permissions: []string{"inbox:write"}}}, "Invalid permissions in grant"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := &fakeTokens{userGrants: c.user, sessionID: "atk_provider", tokens: []*client.APIToken{{ID: "atk_provider", Grants: c.tok}}}
+			r := f.start(t)
+			_, m := apiTokenPlan(t, r, "viewer")
+			m.Grants = tokenGrantsValue(c.grants)
+			var d diagnostics
+			r.checkIssuable(ctx, &m, &d)
+			if c.want == "" {
+				if d.HasError() {
+					t.Fatalf("unexpected refusal: %s", diagText(d))
+				}
+				return
+			}
+			if !strings.Contains(diagText(d), c.want) {
+				t.Fatalf("diagnostics %q, want %q", diagText(d), c.want)
+			}
+		})
+	}
+}
+
+func TestAPITokenReplacesOnPermissions(t *testing.T) {
+	m := func(perms ...string) *apiTokenModel {
+		return &apiTokenModel{Name: types.StringValue("a"), Rotation: types.StringNull(), ExpiresInDays: types.Int64Null(), NeverExpires: types.BoolValue(true),
+			Token: types.StringValue("spaceman_at_x"), Grants: tokenGrantsValue([]client.TokenGrant{{Role: "operator", Domain: "*", Permissions: perms}})}
+	}
+	if got := apiTokenReplaces(m("inbox:write", "inbox:read_own"), m("inbox:read_own", "inbox:write")); got != "" {
+		t.Errorf("same permissions in another order replace: %q", got)
+	}
+	if got := apiTokenReplaces(m("inbox:write"), m("inbox:write", "inbox:read_own")); got != "grants" {
+		t.Errorf("changed permissions: replaces = %q, want grants", got)
+	}
+	if got := apiTokenReplaces(m("inbox:write"), m()); got != "grants" {
+		t.Errorf("narrowing a whole role: replaces = %q, want grants", got)
 	}
 }
