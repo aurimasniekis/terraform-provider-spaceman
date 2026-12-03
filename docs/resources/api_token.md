@@ -15,6 +15,10 @@ A SpaceMan API token (`POST /tokens`, `GET /tokens`, `DELETE /tokens/{id}`) for 
 
 **Who owns the token.** SpaceMan issues a token to the user whose API token the provider uses (the root token cannot issue tokens), and records the provider's token as its parent (`parent_token_id`). Each grant must be covered by that user's grants and, since the request carries the provider's token, by that token's grants too: the provider checks both at plan time, and refuses a provider token that was itself issued by a token (SpaceMan refuses it too). Requests with the new token are authorized as the token **and** its user, so it loses whatever the user loses. Revoking the provider's own token (for example when rotating the Terraform credential) revokes every token it issued: the next plan then creates them again. For a service, prefer a dedicated SpaceMan user (`spaceman_user` with `spaceman_user_grants` holding only what the service needs) and a provider configuration (an alias) that authenticates as that user, so the service's actions are attributed to it and its token does not depend on the Terraform user's credential. SpaceMan has no service principals.
 
+**Checks.** The provider, not SpaceMan, checks at plan time that the new token's grants are covered by the provider user's and the provider token's grants (SpaceMan enforcing it centrally is planned). The check only sees grants that exist when planning: a grant whose role or domain is unknown until apply (for example a domain taken from a space created in the same run) is skipped, and grants that `spaceman_user_grants` adds in the same apply are not in the provider user's grants yet, so a token that needs them is refused. Apply the grants first (for example `terraform apply -target=spaceman_user_grants.x`), then the token.
+
+**The provider's own token** (the one it authenticates with) cannot be managed or imported: destroying it would revoke the provider's credential and every token it issued.
+
 **Grants are roles.** A grant is a role (`viewer`, `operator`, `admin`) in a domain (a space ID or `*`); SpaceMan has no per-permission grants yet. The narrowest grant that may add inbox items is `operator` in a domain (which also allows running and steering agents there); `viewer` reads every inbox item and task in its domain, not only the ones the token filed.
 
 **Lifecycle.** A token cannot be changed in place: a change of `name`, `grants`, `expires_in_days` or `rotation` replaces it. Use `lifecycle { create_before_destroy = true }` so the new token exists before the old one is revoked. Destroying the resource revokes the token. A token revoked or expired outside Terraform is removed from the state at the next refresh (with a warning), so the plan creates a new one.
@@ -69,7 +73,7 @@ output "intake_token" {
 
 ### Required
 
-- `grants` (Attributes Set) The token's role grants (1-64), each covered by the grants of the provider's user and token. A grant is a role in a domain; SpaceMan has no narrower, per-permission grants yet. Changing them replaces the token. (see [below for nested schema](#nestedatt--grants))
+- `grants` (Attributes Set) The token's role grants (1-64), each meant to be covered by the grants of the provider's user and token (the provider checks this at plan time when the values are known; it is not yet enforced centrally). A grant is a role in a domain; SpaceMan has no narrower, per-permission grants yet. Changing them replaces the token. (see [below for nested schema](#nestedatt--grants))
 
 ### Optional
 

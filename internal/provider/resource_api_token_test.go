@@ -11,9 +11,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"github.com/hashicorp/terraform-plugin-log/tflogtest"
 
 	"github.com/aurimasniekis/terraform-provider-spaceman/internal/client"
@@ -279,5 +281,77 @@ func TestAPITokenCheckIssuable(t *testing.T) {
 				t.Fatalf("diagnostics %q, want %q", diagText(d), c.want)
 			}
 		})
+	}
+}
+
+func TestAPITokenCheckIssuableSkipsUnknown(t *testing.T) {
+	f := &fakeTokens{userGrants: []client.GrantInput{{Role: "viewer", Domain: "*"}}, sessionID: "atk_provider",
+		tokens: []*client.APIToken{{ID: "atk_provider", Grants: []client.GrantInput{{Role: "viewer", Domain: "*"}}}}}
+	r := f.start(t)
+	obj := func(role, domain types.String) attr.Value {
+		return types.ObjectValueMust(grantType.AttrTypes, map[string]attr.Value{"role": role, "domain": domain})
+	}
+	unknown := types.StringUnknown()
+	for name, elems := range map[string][]attr.Value{
+		"unknown domain": {obj(types.StringValue("operator"), unknown)},
+		"unknown role":   {obj(unknown, types.StringValue("spc_new"))},
+		"both unknown":   {obj(unknown, unknown)},
+	} {
+		_, m := apiTokenPlan(t, r, "viewer")
+		m.Grants = types.SetValueMust(grantType, elems)
+		var d diagnostics
+		r.checkIssuable(context.Background(), &m, &d)
+		if d.HasError() {
+			t.Errorf("%s: unknown element refused: %s", name, diagText(d))
+		}
+	}
+	// A known element beside an unknown one is still checked.
+	_, m := apiTokenPlan(t, r, "viewer")
+	m.Grants = types.SetValueMust(grantType, []attr.Value{obj(types.StringValue("operator"), types.StringValue("*")), obj(unknown, unknown)})
+	var d diagnostics
+	r.checkIssuable(context.Background(), &m, &d)
+	if !strings.Contains(diagText(d), "Grant exceeds the provider user's grants") {
+		t.Errorf("known grant not checked: %s", diagText(d))
+	}
+}
+
+func TestAPITokenRefusesOwnToken(t *testing.T) {
+	ctx := context.Background()
+	f := &fakeTokens{userGrants: []client.GrantInput{{Role: "admin", Domain: "*"}}, sessionID: "atk_provider",
+		tokens: []*client.APIToken{{ID: "atk_provider", Name: "own", UserID: "usr_1", NeverExpires: true}}}
+	r := f.start(t)
+	const want = "Cannot manage the provider's own API token"
+
+	var isr resource.SchemaResponse
+	r.Schema(ctx, resource.SchemaRequest{}, &isr)
+	newImp := func() resource.ImportStateResponse {
+		return resource.ImportStateResponse{State: tfsdk.State{Schema: isr.Schema, Raw: tftypes.NewValue(isr.Schema.Type().TerraformType(ctx), nil)}}
+	}
+	iresp := newImp()
+	r.ImportState(ctx, resource.ImportStateRequest{ID: "atk_provider"}, &iresp)
+	if !strings.Contains(diagText(iresp.Diagnostics), want) {
+		t.Errorf("import: %s", diagText(iresp.Diagnostics))
+	}
+
+	plan, _ := apiTokenPlan(t, r, "viewer")
+	var sr resource.SchemaResponse
+	r.Schema(ctx, resource.SchemaRequest{}, &sr)
+	st := tfsdk.State{Schema: sr.Schema}
+	st.Set(ctx, &apiTokenModel{ID: types.StringValue("atk_provider"), Name: types.StringValue("own"), Grants: grantsValue(nil),
+		Rotation: types.StringNull(), ExpiresInDays: types.Int64Null(), NeverExpires: types.BoolValue(true), Token: types.StringNull(),
+		Hint: types.StringValue(""), UserID: types.StringValue("usr_1"), ParentTokenID: types.StringValue(""),
+		CreatedAt: types.StringValue(""), ExpiresAt: types.StringValue("")})
+	rresp := resource.ReadResponse{State: st}
+	r.Read(ctx, resource.ReadRequest{State: st}, &rresp)
+	if !strings.Contains(diagText(rresp.Diagnostics), want) {
+		t.Errorf("read: %s", diagText(rresp.Diagnostics))
+	}
+	_ = plan
+
+	// Another token imports fine.
+	iresp = newImp()
+	r.ImportState(ctx, resource.ImportStateRequest{ID: "atk_other"}, &iresp)
+	if iresp.Diagnostics.HasError() {
+		t.Errorf("other token refused: %s", diagText(iresp.Diagnostics))
 	}
 }
