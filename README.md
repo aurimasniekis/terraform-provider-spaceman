@@ -51,6 +51,7 @@ and `terminal_rows` need SpaceMan **v0.1.1** or later.
 | `spaceman_human_action_type_permission` | `/spaces/{id}/human-type-permissions/{type}` (who may see, create and respond to a type; deleted on destroy) |
 | `spaceman_user` | `/users`, `PUT /users/{id}/profile` (email, display name and `mfa_required` in place; disabled on destroy) |
 | `spaceman_user_grants` | `PUT /users/{id}/grants` (the whole manual grant set) |
+| `spaceman_api_token` | `/tokens` (an API token of the provider's user; the secret is kept in the state; replaced on change or `rotation`; revoked on destroy) |
 | `spaceman_user_identity` | `/users/{id}/identities` (expected OIDC identity) |
 | `spaceman_harbor_pilot_connection` | `/harbor-pilot/connection` (singleton, import ID `harbor-pilot`; write-only `parent_token_wo` and `service_token_wo`) |
 | `spaceman_space_harbor_pilot` | `/spaces/{id}/harbor-pilot` (a space's Harbor Pilot opt-in; removed on destroy) |
@@ -62,8 +63,8 @@ Data sources: `spaceman_node`, `spaceman_nodes`, `spaceman_space`, `spaceman_spa
 `spaceman_space_limits` (effective values and sources), `spaceman_user`.
 
 Never managed: runtime state (runs, tasks, inbox items, messages, schedule occurrences, cross-space requests,
-human-action requests and responses, approvals, recordings), a node's connection and capacity, API tokens, password
-reset tokens and SSO link invitations (shown once), passwords and MFA enrollment.
+human-action requests and responses, approvals, recordings), a node's connection and capacity, password reset tokens
+and SSO link invitations (shown once), passwords and MFA enrollment.
 
 Not available: the backup target and schedule (configuration file only).
 
@@ -79,6 +80,9 @@ Not available: the backup target and schedule (configuration file only).
 - **Idempotent creates.** Creates send an `Idempotency-Key` where the API accepts one and retry safely on 502/503/504.
 - **Write-only secrets.** Credentials are write-only arguments (Terraform 1.11+) with a `<name>_version` companion: bump it
   to rotate. They never reach a plan or the state.
+- **Secrets in the state.** `spaceman_api_token` (SpaceMan ADR-0116) and `spaceman_node` keep a secret SpaceMan shows only
+  once in the state, as a sensitive attribute. Protect the state backend (encrypted at rest, readable only by whoever may
+  hold the token); the provider never logs the secret, and an imported token has none.
 - **Immutable versions.** Prompts, skills, event templates and human-action types publish one new version per content
   change and never re-publish an unchanged configuration.
 - **No silent replacement.** Fields the API cannot change in place on objects it cannot delete (slugs, kinds, a prompt's

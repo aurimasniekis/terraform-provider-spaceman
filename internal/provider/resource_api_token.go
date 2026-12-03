@@ -20,7 +20,7 @@ import (
 	"github.com/aurimasniekis/terraform-provider-spaceman/internal/client"
 )
 
-// ---- API tokens (SpaceMan ADR-0019, ADR-0058; Terraform-managed by operator decision, SpaceMan ADR-0116) ----
+// ---- API tokens (SpaceMan ADR-0019; Terraform-managed by operator decision, SpaceMan ADR-0116) ----
 //
 // The secret is a computed, sensitive attribute set once, by Create, from SpaceMan's create response. Nothing else ever
 // writes it: Read, import and plan keep whatever the state holds and never fetch it (SpaceMan cannot return it again).
@@ -62,7 +62,7 @@ const apiTokenDescription = "A SpaceMan API token (`POST /tokens`, `GET /tokens`
 	"file. The provider sets `token` only when it creates the token, never reads it again (SpaceMan cannot return it) and never " +
 	"logs it or puts it in a diagnostic.\n\n" +
 	"**Who owns the token.** SpaceMan issues a token to the user whose API token the provider uses (the root token cannot issue " +
-	"tokens), and records the provider's token as its parent (SpaceMan ADR-0058). Each grant must be covered by that user's " +
+	"tokens), and records the provider's token as its parent (`parent_token_id`). Each grant must be covered by that user's " +
 	"grants and, since the request carries the provider's token, by that token's grants too: the provider checks both at plan " +
 	"time, and refuses a provider token that was itself issued by a token (SpaceMan refuses it too). Requests with the new token " +
 	"are authorized as the token **and** its user, so it loses whatever the user loses. Revoking the provider's own token (for " +
@@ -130,7 +130,7 @@ func apiTokenReplaces(plan, prior *apiTokenModel) string {
 		return "name"
 	case !plan.Grants.IsUnknown() && !plan.Grants.Equal(prior.Grants):
 		return "grants"
-	case !plan.Rotation.Equal(prior.Rotation) && !(imported && prior.Rotation.IsNull()):
+	case !plan.Rotation.Equal(prior.Rotation) && (!imported || !prior.Rotation.IsNull()):
 		return "rotation"
 	}
 	if plan.ExpiresInDays.IsUnknown() {
@@ -184,7 +184,7 @@ func (r *apiTokenResource) ModifyPlan(ctx context.Context, req resource.ModifyPl
 }
 
 // checkIssuable refuses, at plan time, a token SpaceMan would refuse: the root token issues none, a token issued by a
-// token issues none, and every grant must be covered by the provider's user and token (ADR-0019, ADR-0058).
+// token issues none, and every grant must be covered by the provider's user and token (ADR-0019).
 func (r *apiTokenResource) checkIssuable(ctx context.Context, plan *apiTokenModel, d *diagnostics) {
 	if r.c == nil || plan.Grants.IsUnknown() || plan.Grants.IsNull() {
 		return
@@ -224,7 +224,7 @@ func (r *apiTokenResource) checkIssuable(ctx context.Context, plan *apiTokenMode
 	if own != nil && own.ParentTokenID != "" {
 		d.AddAttributeError(path.Root("grants"), "The provider's token cannot issue API tokens",
 			"The provider authenticates with API token "+own.ID+", which was itself issued by token "+own.ParentTokenID+
-				"; SpaceMan does not let such a token issue tokens (ADR-0058). Use a token the user created directly.")
+				"; SpaceMan does not let such a token issue tokens. Use a token the user created directly.")
 		return
 	}
 	for _, g := range want {

@@ -44,10 +44,12 @@ so the token never leaves the configured origin.
 Durable configuration only: spaces and their roles, account bindings, accounts, harness profiles, role templates, prompts,
 skills, MCP servers and grants, event connections, templates and subscriptions, human-action types, their enablement and
 policies, approval policies, knowledge bases, dream configurations, limit overrides and queue policies, schedules,
-cross-space settings and peer grants, users with their grants and linked sign-in identities, and OIDC providers with group
-mappings. Runtime state (runs, tasks, inbox items, messages, schedule occurrences, cross-space requests, human-action
-requests and responses, approvals, recordings) is never managed, and neither are one-time secrets (API tokens, node
-enrollment tokens, password reset tokens, SSO link invitations) or passwords and MFA enrollment.
+cross-space settings and peer grants, users with their grants and linked sign-in identities, OIDC providers with group
+mappings, and API tokens for external services. Runtime state (runs, tasks, inbox items, messages, schedule occurrences, cross-space requests, human-action
+requests and responses, approvals, recordings) is never managed, and neither are password reset tokens, SSO link
+invitations, passwords and MFA enrollment. Two resources do return a secret SpaceMan shows only once and keep it in the
+state: `spaceman_node` (its enrollment token) and `spaceman_api_token` (an API token for an external service, SpaceMan
+ADR-0116); see below.
 
 ## Drift and ownership
 
@@ -73,6 +75,16 @@ Credentials (account secrets, MCP request headers, Pulse `.creds`, OIDC client s
 (Terraform 1.11 or later): they are sent to SpaceMan, sealed there and never returned, and Terraform never stores them in a plan
 or state. Because Terraform cannot see a write-only value change, each has a companion `<name>_version` number: change it
 to send (rotate) the value. Feed write-only arguments from `ephemeral` variables or ephemeral resources.
+
+## Secrets in the state: API tokens
+
+`spaceman_api_token` issues a SpaceMan API token and stores its secret in the Terraform state (a sensitive attribute: plans and
+the CLI hide it, but the state holds it in plain text). Anyone who can read the state, or a saved plan file, can act as
+that token. Keep such a state in a backend that is encrypted at rest and readable only by the people and pipelines that
+may hold the token itself, never commit a local state file, and prefer a separate state (workspace) for token resources
+so that read access to the rest of the configuration does not grant the token. The provider sets the secret only when
+it creates the token, never reads it back (SpaceMan cannot return it), and never logs it or puts it in a diagnostic. An
+imported token has no secret in the state.
 
 ## Immutable versions
 

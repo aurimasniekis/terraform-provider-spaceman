@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// ---- API tokens (SpaceMan ADR-0019, ADR-0058; managed by Terraform since ADR-0116) ----
+// ---- API tokens (SpaceMan ADR-0019; managed by Terraform since ADR-0116) ----
 
 // APIToken describes an API token. SpaceMan never returns the secret here: only CreateAPIToken does, once.
 type APIToken struct {
@@ -66,7 +66,7 @@ func (c *Client) GetMe(ctx context.Context) (*Me, error) {
 }
 
 // CreateAPIToken is POST /tokens (with an Idempotency-Key). The token belongs to the calling user and, when the caller
-// is an API token, is issued by it (revoking that token revokes this one too, ADR-0058). The secret is in the result
+// is an API token, is issued by it (its parent_token_id; revoking that token revokes this one too). The secret is in the result
 // only; the client never logs it.
 func (c *Client) CreateAPIToken(ctx context.Context, in CreateAPITokenInput) (*CreatedAPIToken, error) {
 	if in.Grants == nil {
