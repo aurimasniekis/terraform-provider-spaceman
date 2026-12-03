@@ -273,7 +273,7 @@ func TestAccAPITokenImport(t *testing.T) {
 	t.Setenv(EnvToken, secret)
 	name := "tf-imp-" + suffix()
 	created, err := accTokenClient(t, secret).CreateAPIToken(context.Background(), client.CreateAPITokenInput{Name: name,
-		Grants: []client.GrantInput{{Role: "viewer", Domain: "*"}}, ExpiresInDays: 30})
+		Grants: []client.TokenGrant{{Role: "viewer", Domain: "*"}}, ExpiresInDays: 30})
 	if err != nil {
 		t.Fatalf("create token: %v", err)
 	}
@@ -329,7 +329,7 @@ func TestAccAPITokenRefusals(t *testing.T) {
 	viewerUser := accUserToken(t, []grantMap{{"role": "viewer", "domain": "*"}}, []grantMap{{"role": "viewer", "domain": "*"}})
 	full := accUserToken(t, []grantMap{{"role": "admin", "domain": "*"}}, []grantMap{{"role": "admin", "domain": "*"}})
 	child, err := accTokenClient(t, full).CreateAPIToken(context.Background(), client.CreateAPITokenInput{Name: "child",
-		Grants: []client.GrantInput{{Role: "admin", Domain: "*"}}, NeverExpires: true})
+		Grants: []client.TokenGrant{{Role: "admin", Domain: "*"}}, NeverExpires: true})
 	if err != nil {
 		t.Fatalf("create child token: %v", err)
 	}
@@ -351,6 +351,105 @@ func TestAccAPITokenRefusals(t *testing.T) {
 			t.Fatalf("a refused plan created token %s", tok.ID)
 		}
 	}
+}
+
+const requesterGrants = `[{
+    role        = "operator"
+    domain      = "*"
+    permissions = ["queue:read_own", "inbox:write", "inbox:read_own"]
+  }]`
+
+// TestAccAPITokenPermissions creates a token whose grant is narrowed to permissions (SpaceMan 0.1.23, ADR-0117): the
+// requester's set. SpaceMan echoes the list sorted, which must not show as drift; a change of the list replaces the token;
+// the token works for what it holds and not for what it does not; and the plan-time check refuses what SpaceMan would.
+func TestAccAPITokenPermissions(t *testing.T) {
+	testAccPreCheck(t)
+	secret := accUserToken(t, []grantMap{{"role": "admin", "domain": "*"}}, []grantMap{{"role": "admin", "domain": "*"}})
+	t.Setenv(EnvToken, secret)
+	name := "tf-perm-" + suffix()
+	var id1 string
+	accCase(t, checkTokenRevoked(t, &id1),
+		resource.TestStep{
+			Config: apiTokenHCL(name, requesterGrants, cbd),
+			Check: resource.ComposeAggregateTestCheckFunc(
+				resource.TestCheckResourceAttr("spaceman_api_token.t", "grants.#", "1"),
+				resource.TestCheckResourceAttr("spaceman_api_token.t", "grants.0.role", "operator"),
+				resource.TestCheckResourceAttr("spaceman_api_token.t", "grants.0.permissions.#", "3"),
+				resource.TestCheckTypeSetElemAttr("spaceman_api_token.t", "grants.0.permissions.*", "inbox:write"),
+				resource.TestCheckTypeSetElemAttr("spaceman_api_token.t", "grants.0.permissions.*", "inbox:read_own"),
+				resource.TestCheckTypeSetElemAttr("spaceman_api_token.t", "grants.0.permissions.*", "queue:read_own"),
+				func(s *terraform.State) error {
+					toks, err := accTokenClient(t, secret).ListMyAPITokens(context.Background())
+					if err != nil {
+						return err
+					}
+					id := stateAttr(s, "spaceman_api_token.t", "id")
+					for _, tok := range toks {
+						if tok.ID == id {
+							if len(tok.Grants) != 1 || strings.Join(tok.Grants[0].Permissions, ",") != "inbox:read_own,inbox:write,queue:read_own" {
+								return fmt.Errorf("SpaceMan stores grants %+v, want the sorted requester's set", tok.Grants)
+							}
+							return nil
+						}
+					}
+					return fmt.Errorf("token %s not found", id)
+				},
+				recordAttr("spaceman_api_token.t", "id", &id1),
+			),
+		},
+		// SpaceMan echoes the list sorted and without the whole-role form: the same configuration plans nothing.
+		resource.TestStep{Config: apiTokenHCL(name, requesterGrants, cbd), PlanOnly: true},
+		// A different order is the same set.
+		resource.TestStep{Config: apiTokenHCL(name, strings.Replace(requesterGrants, `"queue:read_own", "inbox:write", "inbox:read_own"`, `"inbox:read_own", "queue:read_own", "inbox:write"`, 1), cbd), PlanOnly: true},
+		// Changing the permissions replaces the token.
+		resource.TestStep{
+			Config: apiTokenHCL(name, `[{ role = "operator", domain = "*", permissions = ["inbox:write", "inbox:read_own"] }]`, cbd),
+			ConfigPlanChecks: resource.ConfigPlanChecks{
+				PreApply:             []plancheck.PlanCheck{plancheck.ExpectResourceAction("spaceman_api_token.t", plancheck.ResourceActionCreateBeforeDestroy)},
+				PostApplyPostRefresh: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
+			},
+			Check: resource.ComposeAggregateTestCheckFunc(
+				resource.TestCheckResourceAttr("spaceman_api_token.t", "grants.0.permissions.#", "2"),
+				notEqualAttr("spaceman_api_token.t", "id", &id1),
+			),
+		},
+		// Dropping the list widens to the whole role: also a replacement.
+		resource.TestStep{
+			Config: apiTokenHCL(name, operatorAll, cbd),
+			ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
+				plancheck.ExpectResourceAction("spaceman_api_token.t", plancheck.ResourceActionCreateBeforeDestroy)}},
+			Check: resource.TestCheckNoResourceAttr("spaceman_api_token.t", "grants.0.permissions.#"),
+		},
+		// The plan-time check refuses what SpaceMan would refuse (422) and what the provider's user lacks.
+		resource.TestStep{
+			Config:      apiTokenHCL(name, `[{ role = "viewer", domain = "*", permissions = ["inbox:write"] }]`, ""),
+			PlanOnly:    true,
+			ExpectError: regexp.MustCompile(`(?s)Invalid permissions in grant.*not\s+held\s+by\s+the\s+role\s+viewer`),
+		},
+		resource.TestStep{
+			Config:      apiTokenHCL(name, `[{ role = "operator", domain = "*", permissions = [] }]`, ""),
+			PlanOnly:    true,
+			ExpectError: regexp.MustCompile(`(?s)permissions.*(at least 1|1 and 32)`),
+		},
+		// Destroy runs with the last configuration, so end on a valid one.
+		resource.TestStep{Config: apiTokenHCL(name, operatorAll, cbd), PlanOnly: true},
+	)
+}
+
+// TestAccAPITokenPermissionsRefused: the provider's user (a viewer) cannot hand out inbox:write, whole or narrowed.
+func TestAccAPITokenPermissionsRefused(t *testing.T) {
+	testAccPreCheck(t)
+	viewerUser := accUserToken(t, []grantMap{{"role": "viewer", "domain": "*"}}, []grantMap{{"role": "viewer", "domain": "*"}})
+	t.Setenv(EnvToken, viewerUser)
+	name := "tf-permref-" + suffix()
+	accSteps(t,
+		resource.TestStep{Config: apiTokenHCL(name, requesterGrants, ""), PlanOnly: true,
+			ExpectError: regexp.MustCompile(`(?s)Grant exceeds the provider user's grants.*inbox:write`)},
+		// The viewer role holds the own-item reads, so those alone are covered.
+		resource.TestStep{
+			Config:   apiTokenHCL(name, `[{ role = "viewer", domain = "*", permissions = ["inbox:read_own", "queue:read_own"] }]`, ""),
+			PlanOnly: true, ExpectNonEmptyPlan: true},
+	)
 }
 
 // TestAccAPITokenSecretNotLogged runs create, rotation, an out-of-band revocation (a warning diagnostic) and destroy

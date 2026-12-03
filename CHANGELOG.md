@@ -13,6 +13,15 @@ All notable changes to this provider are documented here. The format is based on
   A change of `name`, `grants`, `expires_in_days` or `rotation` replaces the token (works with
   `create_before_destroy`); destroy revokes it; a token revoked or expired outside Terraform is created again. Import
   takes the token ID and adopts no secret. Works with any SpaceMan that has `parent_token_id` on tokens (0.1.0 or later).
+- `spaceman_api_token.grants[].permissions`: an optional set of 1-32 permission names (for example `inbox:write`,
+  `inbox:read_own`, `queue:read_own`) that narrows a grant to some permissions of its role (SpaceMan ADR-0117). **Needs
+  SpaceMan 0.1.23 or later** when set; a grant without it is the whole role and works as before. SpaceMan echoes the list
+  sorted and without duplicates, so order never shows as drift; a change replaces the token. The plan-time check mirrors
+  SpaceMan's: each permission must be held by the grant's role, effective in its domain, and covered by the provider user's
+  and the provider token's grants.
+
+### Fixed
+- `spaceman_api_token`: destroying the resource refuses the provider's own token, as import and refresh already did.
 
 ## [0.1.13] - 2026-11-21
 

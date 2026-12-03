@@ -70,11 +70,13 @@ const apiTokenDescription = "A SpaceMan API token (`POST /tokens`, `GET /tokens`
 	"For a service, prefer a dedicated SpaceMan user (`spaceman_user` with `spaceman_user_grants` holding only what the service needs) " +
 	"and a provider configuration (an alias) that authenticates as that user, so the service's actions are attributed to it and " +
 	"its token does not depend on the Terraform user's credential. SpaceMan has no service principals.\n\n" +
-	"**Checks.** The provider, not SpaceMan, checks at plan time that the new token's grants are covered by the provider user's and the provider token's grants (SpaceMan enforcing it centrally is planned). The check only sees grants that exist when planning: a grant whose role or domain is unknown until apply (for example a domain taken from a space created in the same run) is skipped, and grants that `spaceman_user_grants` adds in the same apply are not in the provider user's grants yet, so a token that needs them is refused. Apply the grants first (for example `terraform apply -target=spaceman_user_grants.x`), then the token.\n\n" +
+	"**Checks.** The provider, not SpaceMan, checks at plan time that the new token's grants are covered by the provider user's and the provider token's grants (SpaceMan 0.1.23 and later enforce it centrally too). The check only sees grants that exist when planning: a grant whose role or domain is unknown until apply (for example a domain taken from a space created in the same run) is skipped, and grants that `spaceman_user_grants` adds in the same apply are not in the provider user's grants yet, so a token that needs them is refused. Apply the grants first (for example `terraform apply -target=spaceman_user_grants.x`), then the token.\n\n" +
 	"**The provider's own token** (the one it authenticates with) cannot be managed or imported: destroying it would revoke the provider's credential and every token it issued.\n\n" +
-	"**Grants are roles.** A grant is a role (`viewer`, `operator`, `admin`) in a domain (a space ID or `*`); SpaceMan has no " +
-	"per-permission grants yet. The narrowest grant that may add inbox items is `operator` in a domain (which also allows running " +
-	"and steering agents there); `viewer` reads every inbox item and task in its domain, not only the ones the token filed.\n\n" +
+	"**Grants.** A grant is a role (`viewer`, `operator`, `admin`) in a domain (a space ID or `*`), optionally narrowed with `permissions` to some " +
+	"permissions of the role (SpaceMan 0.1.23, ADR-0117). For a service that files inbox items and reads back only what it filed, use " +
+	"`{ role = \"operator\", domain = \"*\", permissions = [\"inbox:write\", \"inbox:read_own\", \"queue:read_own\"] }` on a token owned by a dedicated " +
+	"user. Without `permissions`, the narrowest grant that may add inbox items is `operator` in a domain (which also allows running and steering " +
+	"agents there), and `viewer` reads every inbox item and task in its domain, not only the ones the token filed.\n\n" +
 	"**Lifecycle.** A token cannot be changed in place: a change of `name`, `grants`, `expires_in_days` or `rotation` replaces it. Use " +
 	"`lifecycle { create_before_destroy = true }` so the new token exists before the old one is revoked. Destroying the resource " +
 	"revokes the token. A token revoked or expired outside Terraform is removed from the state at the next refresh (with a " +
@@ -82,7 +84,7 @@ const apiTokenDescription = "A SpaceMan API token (`POST /tokens`, `GET /tokens`
 	"**Import** takes the token ID (`atk_…`) and adopts only its metadata: SpaceMan never returns a secret, so `token` stays " +
 	"empty after an import, and `rotation` and `expires_in_days` are adopted from the configuration without replacing the token. To " +
 	"get a secret into the state, replace it (for example with `terraform apply -replace`).\n\n" +
-	"Needs SpaceMan 0.1.0 or later."
+	"Needs SpaceMan 0.1.0 or later; grants narrowed with `permissions` need 0.1.23 or later."
 
 func (r *apiTokenResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	keep := []planmodifier.String{stringplanmodifier.UseStateForUnknown()}
@@ -94,13 +96,19 @@ func (r *apiTokenResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 				MarkdownDescription: "Display name, 1-100 characters (default `terraform`). Changing it replaces the token.",
 				Validators:          []validator.String{stringvalidator.LengthBetween(1, 100)}},
 			"grants": schema.SetNestedAttribute{Required: true,
-				MarkdownDescription: "The token's role grants (1-64), each meant to be covered by the grants of the provider's user and token (the provider checks this at plan time when the values are known; it is not yet enforced centrally). A grant " +
-					"is a role in a domain; SpaceMan has no narrower, per-permission grants yet. Changing them replaces the token.",
+				MarkdownDescription: "The token's role grants (1-64), each meant to be covered by the grants of the provider's user and token (the provider checks this at plan time when the values are known). A grant " +
+					"is a role in a domain, optionally narrowed to `permissions`. Changing them replaces the token.",
 				Validators: []validator.Set{setvalidator.SizeBetween(1, 64)},
 				NestedObject: schema.NestedAttributeObject{Attributes: map[string]schema.Attribute{
 					"role": schema.StringAttribute{Required: true, MarkdownDescription: "`viewer`, `operator` or `admin`.",
 						Validators: []validator.String{stringvalidator.OneOf("viewer", "operator", "admin")}},
 					"domain": schema.StringAttribute{Required: true, MarkdownDescription: "A space ID, or `*` for every space and global administration."},
+					"permissions": schema.SetAttribute{Optional: true, ElementType: types.StringType,
+						MarkdownDescription: "Narrows the grant to these permissions of its role (1-32 names like `inbox:write`, `inbox:read_own`, `queue:read_own`); " +
+							"left out, the grant is the whole role. Each must be held by the role and effective in the domain, and covered by the grants of the provider's user and token (SpaceMan answers 422 for an unknown name). " +
+							"SpaceMan stores them sorted and without duplicates. Needs SpaceMan 0.1.23 or later.",
+						Validators: []validator.Set{setvalidator.SizeBetween(1, 32),
+							setvalidator.ValueStringsAre(stringvalidator.RegexMatches(permissionNameRE, "must look like object:action (for example inbox:write)"))}},
 				}}},
 			"expires_in_days": schema.Int64Attribute{Optional: true,
 				MarkdownDescription: "Lifetime in days (1-366), counted from creation. Left out, the token never expires. Changing it " +
@@ -191,7 +199,7 @@ func (r *apiTokenResource) checkIssuable(ctx context.Context, plan *apiTokenMode
 	if r.c == nil || plan.Grants.IsUnknown() || plan.Grants.IsNull() {
 		return
 	}
-	want := knownGrants(ctx, plan.Grants, d)
+	want := readTokenGrants(ctx, plan.Grants, d)
 	if d.HasError() {
 		return
 	}
@@ -206,9 +214,9 @@ func (r *apiTokenResource) checkIssuable(ctx context.Context, plan *apiTokenMode
 				"this token (preferably a dedicated user for the service), not the root token.")
 		return
 	}
-	held := make([]client.GrantInput, 0, len(me.User.Grants))
+	held := make([]client.TokenGrant, 0, len(me.User.Grants))
 	for _, g := range me.User.Grants {
-		held = append(held, client.GrantInput{Role: g.Role, Domain: g.Domain})
+		held = append(held, client.TokenGrant{Role: g.Role, Domain: g.Domain})
 	}
 	var own *client.APIToken // the provider's token, when it authenticates with one
 	if me.SessionID != "" {
@@ -230,38 +238,23 @@ func (r *apiTokenResource) checkIssuable(ctx context.Context, plan *apiTokenMode
 		return
 	}
 	for _, g := range want {
-		if g.Role == "" || g.Domain == "" {
+		if g.Role == "" || g.Domain == "" || g.PermsUnknown {
 			continue // unknown until apply: SpaceMan checks it when the token is created
 		}
-		if !grantCovered(held, g) {
+		if why := scopeProblem(g); why != "" {
+			d.AddAttributeError(path.Root("grants"), "Invalid permissions in grant",
+				fmt.Sprintf("The grant %s: %s (SpaceMan refuses it with 422).", describeGrant(g), why))
+		} else if !tokenGrantCovered(held, g) {
 			d.AddAttributeError(path.Root("grants"), "Grant exceeds the provider user's grants",
-				fmt.Sprintf("The grant %s in %s is not covered by the grants of user %s, who would own the token (ADR-0019): "+
-					"each grant must be the same or a weaker role in the same domain, or in *.", g.Role, g.Domain, me.User.ID))
-		} else if own != nil && !grantCovered(own.Grants, g) {
+				fmt.Sprintf("The grant %s is not covered by the grants of user %s, who would own the token (ADR-0019, ADR-0117): "+
+					"a whole-role grant must be covered by the same or a stronger whole role in the same domain, or in *; a grant narrowed to "+
+					"permissions, by grants that hold every one of them.", describeGrant(g), me.User.ID))
+		} else if own != nil && !tokenGrantCovered(own.Grants, g) {
 			d.AddAttributeError(path.Root("grants"), "Grant exceeds the provider token's grants",
-				fmt.Sprintf("The grant %s in %s is not covered by the grants of the provider's own token %s, which would issue it: "+
-					"a token never issues more than it holds.", g.Role, g.Domain, own.ID))
+				fmt.Sprintf("The grant %s is not covered by the grants of the provider's own token %s, which would issue it: "+
+					"a token never issues more than it holds.", describeGrant(g), own.ID))
 		}
 	}
-}
-
-// knownGrants lists the grants of a plan, with "" for a role or domain that is unknown until apply. Such a grant cannot be
-// checked at plan time: checkIssuable skips it and leaves it to SpaceMan at apply.
-func knownGrants(ctx context.Context, v types.Set, d *diagnostics) []client.GrantInput {
-	var ms []grantModel
-	d.Append(v.ElementsAs(ctx, &ms, false)...)
-	out := make([]client.GrantInput, 0, len(ms))
-	for _, m := range ms {
-		g := client.GrantInput{}
-		if !m.Role.IsUnknown() {
-			g.Role = m.Role.ValueString()
-		}
-		if !m.Domain.IsUnknown() {
-			g.Domain = m.Domain.ValueString()
-		}
-		out = append(out, g)
-	}
-	return out
 }
 
 // refuseOwnToken refuses the provider's own token (id == the token it authenticates with): managing it would let a
@@ -283,25 +276,11 @@ func (r *apiTokenResource) refuseOwnToken(ctx context.Context, id string, d *dia
 
 var roleRank = map[string]int{"viewer": 1, "operator": 2, "admin": 3}
 
-// grantCovered mirrors SpaceMan's authz.Covers: a held grant in the same domain or in "*" with at least the role.
-func grantCovered(held []client.GrantInput, want client.GrantInput) bool {
-	w, ok := roleRank[want.Role]
-	if !ok {
-		return false
-	}
-	for _, h := range held {
-		if (h.Domain == want.Domain || h.Domain == "*") && roleRank[h.Role] >= w {
-			return true
-		}
-	}
-	return false
-}
-
 // toModel copies SpaceMan's metadata into m. token, rotation and expires_in_days are Terraform's own and stay as they are.
 func (r *apiTokenResource) toModel(t *client.APIToken, m *apiTokenModel) {
 	m.ID = types.StringValue(t.ID)
 	m.Name = types.StringValue(t.Name)
-	m.Grants = grantsValue(t.Grants)
+	m.Grants = tokenGrantsValue(t.Grants)
 	m.NeverExpires = types.BoolValue(t.NeverExpires)
 	m.Hint = types.StringValue(t.Hint)
 	m.UserID = types.StringValue(t.UserID)
@@ -344,7 +323,7 @@ func (r *apiTokenResource) find(ctx context.Context, id string, d *diagnostics) 
 func (r *apiTokenResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var m apiTokenModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &m)...)
-	in := client.CreateAPITokenInput{Name: m.Name.ValueString(), Grants: (&userGrantsResource{}).grants(ctx, m.Grants, &resp.Diagnostics),
+	in := client.CreateAPITokenInput{Name: m.Name.ValueString(), Grants: tokenGrantsFromPlan(ctx, m.Grants, &resp.Diagnostics),
 		ExpiresInDays: int64OrZero(m.ExpiresInDays), NeverExpires: m.ExpiresInDays.IsNull()}
 	if resp.Diagnostics.HasError() {
 		return
@@ -424,6 +403,9 @@ func (r *apiTokenResource) Delete(ctx context.Context, req resource.DeleteReques
 		return
 	}
 	id := m.ID.ValueString()
+	if r.refuseOwnToken(ctx, id, &resp.Diagnostics) {
+		return
+	}
 	_, err := r.c.RevokeMyAPIToken(ctx, id)
 	if client.IsNotFound(err) {
 		// Not the provider user's token (or unknown): revoke it as a token administrator; gone is gone.

@@ -15,9 +15,14 @@ resource "time_rotating" "intake" {
 resource "spaceman_api_token" "intake" {
   name = "intake-service"
 
-  # SpaceMan grants are roles in a domain. Adding inbox items needs inbox:write, which the operator role holds; "*" covers
-  # every space. There are no narrower per-permission grants yet.
-  grants = [{ role = "operator", domain = "*" }]
+  # A grant is a role in a domain ("*" covers every space), optionally narrowed with `permissions` (SpaceMan 0.1.23 or
+  # later). This one may file inbox items and read back only the items it filed, and the tasks they led to; it cannot
+  # run or steer agents, which the whole operator role could. Own it with a dedicated user (see above).
+  grants = [{
+    role        = "operator"
+    domain      = "*"
+    permissions = ["inbox:write", "inbox:read_own", "queue:read_own"]
+  }]
 
   expires_in_days = 120
 
