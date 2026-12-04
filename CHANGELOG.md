@@ -5,6 +5,12 @@ All notable changes to this provider are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.1.14] - 2026-12-04
+
+Feature release, released alongside SpaceMan 0.1.23. It adds the `spaceman_api_token` resource: its secret is kept in the
+state, so protect the state backend. `grants[].permissions` needs SpaceMan 0.1.23 or later when set; a configuration that
+does not set it keeps working against an older SpaceMan.
+
 ### Added
 - `spaceman_api_token`: issues a SpaceMan API token for an external service (SpaceMan ADR-0116, which reverses
   "Terraform does not manage API tokens"). The secret is the sensitive, computed `token`, set only when the token is
@@ -18,7 +24,8 @@ All notable changes to this provider are documented here. The format is based on
   SpaceMan 0.1.23 or later** when set; a grant without it is the whole role and works as before. SpaceMan echoes the list
   sorted and without duplicates, so order never shows as drift; a change replaces the token. The plan-time check mirrors
   SpaceMan's: each permission must be held by the grant's role, effective in its domain, and covered by the provider user's
-  and the provider token's grants.
+  and the provider token's grants. A permission unknown until apply skips that check; SpaceMan 0.1.23 and later also
+  enforce it.
 
 ### Fixed
 - `spaceman_api_token`: destroying the resource refuses the provider's own token, as import and refresh already did.
@@ -358,7 +365,8 @@ First release candidate (pre-release; not production-ready, see SpaceMan's docs/
 - `spaceman_human_action_policy`: `response_inbox` (`off`, `routed` or `always`), whether a response also becomes an
   inbox item (SpaceMan SM-INBOX-001, ADR-0049). Without the attribute, the provider's writes reset the policy to `off`.
 
-[Unreleased]: https://github.com/aurimasniekis/terraform-provider-spaceman/compare/v0.1.13...HEAD
+[Unreleased]: https://github.com/aurimasniekis/terraform-provider-spaceman/compare/v0.1.14...HEAD
+[0.1.14]: https://github.com/aurimasniekis/terraform-provider-spaceman/compare/v0.1.13...v0.1.14
 [0.1.13]: https://github.com/aurimasniekis/terraform-provider-spaceman/compare/v0.1.12...v0.1.13
 [0.1.12]: https://github.com/aurimasniekis/terraform-provider-spaceman/compare/v0.1.11...v0.1.12
 [0.1.11]: https://github.com/aurimasniekis/terraform-provider-spaceman/compare/v0.1.10...v0.1.11
