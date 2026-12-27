@@ -8,7 +8,10 @@ notes="$2"
 
 has_text() {
   local body
-  body="$(gh release view "$tag" --json body --jq .body)"
+  if ! body="$(gh release view "$tag" --json body --jq .body)"; then
+    echo "::error::could not read the release of $tag"
+    exit 1
+  fi
   [[ "$body" =~ [^[:space:]] ]]
 }
 

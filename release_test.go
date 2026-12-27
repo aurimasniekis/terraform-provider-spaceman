@@ -35,24 +35,29 @@ func TestReleaseTextScript(t *testing.T) {
 		t.Error("the release workflow does not check the release text")
 	}
 	for name, c := range map[string]struct {
-		body     string
-		editable bool
-		want     string
-		fails    bool
+		body      string
+		editable  bool
+		viewFails bool
+		want      string
+		fails     bool
 	}{
-		"published with its text": {body: "text", editable: true, want: "text"},
-		"empty is repaired":       {body: "\n", editable: true, want: "notes\n"},
-		"empty stays empty":       {body: "\n", want: "\n", fails: true},
+		"published with its text":    {body: "text", editable: true, want: "text"},
+		"empty is repaired":          {body: "\n", editable: true, want: "notes\n"},
+		"empty stays empty":          {body: "\n", want: "\n", fails: true},
+		"unreadable is not repaired": {body: "\n", editable: true, viewFails: true, want: "\n", fails: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
 			body, notes := filepath.Join(dir, "body"), filepath.Join(dir, "notes.md")
-			edit := ":"
+			edit, view := ":", `cat "$BODY"`
 			if c.editable {
 				edit = `cp "$5" "$BODY"`
 			}
+			if c.viewFails {
+				view = "exit 1"
+			}
 			files := map[string]string{body: c.body, notes: "notes\n",
-				filepath.Join(dir, "gh"): "#!/bin/sh\ncase \"$2\" in view) cat \"$BODY\" ;; edit) " + edit + " ;; *) exit 2 ;; esac\n"}
+				filepath.Join(dir, "gh"): "#!/bin/sh\ncase \"$2\" in view) " + view + " ;; edit) " + edit + " ;; *) exit 2 ;; esac\n"}
 			for p, s := range files {
 				if err := os.WriteFile(p, []byte(s), 0o700); err != nil {
 					t.Fatal(err)
