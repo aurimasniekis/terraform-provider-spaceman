@@ -5,17 +5,26 @@ All notable changes to this provider are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.1.15] - 2026-12-27
+
+Feature release, released alongside SpaceMan 0.1.34. It adds `spaceman_space_inquiry_settings`, `spaceman_webhook_source`
+and `spaceman_webhook_grant`; without a `signing_token_wo` a webhook source's secret is kept in the state, so protect the
+state backend. These resources and `include_confidential` need SpaceMan 0.1.34 or later, and
+`worker_stop_after_handback_minutes` needs SpaceMan 0.1.25 or later when set; a configuration that does not use them keeps
+working against an older SpaceMan. It is built with Go 1.27.5 and `golang.org/x/net` v0.64.0, which carry security fixes.
+
 ### Added
-- `spaceman_space_inquiry_settings`: a space's read-only inquiries (SpaceMan ADR-0130). **Needs a SpaceMan release newer
-  than 0.1.33**; an older one is reported as such. Terraform owns all of the settings, off by default, and destroy restores
+- `spaceman_space_inquiry_settings`: a space's read-only inquiries (SpaceMan ADR-0130). **Needs SpaceMan 0.1.34 or
+  later**; an older one is reported as such. Terraform owns all of the settings, off by default, and destroy restores
   the defaults. Turning inquiries on needs an account confirmed by an installation administrator in SpaceMan, which
   Terraform does not do.
 - `spaceman_webhook_source` and `spaceman_webhook_grant`: GitLab webhook sources and the projects a space receives from
-  them (SpaceMan ADR-0129). **Need a SpaceMan release newer than 0.1.33**; an older one is reported as such. A signing
+  them (SpaceMan ADR-0129). **Need SpaceMan 0.1.34 or later**; an older one is reported as such. A signing
   token given in the write-only `signing_token_wo` never reaches the state; without it SpaceMan generates the secret,
   which the provider keeps in the state as the sensitive `secret`. Raise `signing_token_wo_version` to rotate.
 - `spaceman_event_subscription.include_confidential` (default `false`): accept a GitLab webhook source's confidential
-  issues and comments. Set by installation administrators only. **Needs a SpaceMan release newer than 0.1.33** when on; a
+  issues and comments. Set by installation administrators only. With `follow = "latest"`, SpaceMan does not move a
+  subscription to a newly published template version while this is on. **Needs SpaceMan 0.1.34 or later** when on; a
   configuration without it keeps working against an older SpaceMan.
 - `spaceman_space_limits.worker_stop_after_handback_minutes` (0-1440; SpaceMan's default 5; 0: never): how long a finished
   worker run may sit idle before SpaceMan stops it (SpaceMan ADR-0120). **Needs SpaceMan 0.1.25 or later** when set; a
@@ -27,8 +36,9 @@ All notable changes to this provider are documented here. The format is based on
 
 ### Fixed
 - `spaceman_event_fleet_scope_grant`: changing `reason` no longer fails with "Provider produced inconsistent result after
-  apply". SpaceMan rewrites `granted_at` and `granted_by` on every write of the grant, so an update now plans both as
-  known after apply. They describe the last write, not the first grant.
+  apply". An update now plans `granted_at` and `granted_by` as known after apply, which is right for any SpaceMan: before
+  0.1.34 it rewrites both on every write of the grant, and 0.1.34 keeps who gave the grant first, and when. A grant made
+  before that upgrade holds its last write.
 
 ## [0.1.14] - 2026-12-04
 
@@ -390,7 +400,8 @@ First release candidate (pre-release; not production-ready, see SpaceMan's docs/
 - `spaceman_human_action_policy`: `response_inbox` (`off`, `routed` or `always`), whether a response also becomes an
   inbox item (SpaceMan SM-INBOX-001, ADR-0049). Without the attribute, the provider's writes reset the policy to `off`.
 
-[Unreleased]: https://github.com/aurimasniekis/terraform-provider-spaceman/compare/v0.1.14...HEAD
+[Unreleased]: https://github.com/aurimasniekis/terraform-provider-spaceman/compare/v0.1.15...HEAD
+[0.1.15]: https://github.com/aurimasniekis/terraform-provider-spaceman/compare/v0.1.14...v0.1.15
 [0.1.14]: https://github.com/aurimasniekis/terraform-provider-spaceman/compare/v0.1.13...v0.1.14
 [0.1.13]: https://github.com/aurimasniekis/terraform-provider-spaceman/compare/v0.1.12...v0.1.13
 [0.1.12]: https://github.com/aurimasniekis/terraform-provider-spaceman/compare/v0.1.11...v0.1.12
