@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -10,7 +11,9 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/aurimasniekis/terraform-provider-spaceman/internal/client"
@@ -26,6 +29,9 @@ func TestSigningTokenValidatorNeverShowsTheValue(t *testing.T) {
 		{strings.TrimPrefix(good, "whsec_"), false},
 		{"whsec_" + base64.StdEncoding.EncodeToString(make([]byte, 16)), false},
 		{"hunter2-hunter2", false},
+		{good + "\n", false},
+		{good[:20] + "\r\n" + good[20:], false},
+		{" " + good, false},
 	} {
 		resp := &validator.StringResponse{}
 		signingTokenFormat{}.ValidateString(context.Background(), validator.StringRequest{Path: path.Root("signing_token_wo"), ConfigValue: types.StringValue(c.in)}, resp)
@@ -86,6 +92,57 @@ func TestWebhookRotates(t *testing.T) {
 		if got := rotates(&webhookSourceModel{AuthMode: c.mode, SigningTokenWOVersion: c.version}, prior); got != c.want {
 			t.Errorf("%s: rotates = %v, want %v", c.name, got, c.want)
 		}
+	}
+}
+
+// An auth_mode unknown at plan time may turn out to be another one, so the secret can't be promised.
+func TestWebhookPlanSecret(t *testing.T) {
+	ctx := context.Background()
+	r := &webhookSourceResource{}
+	var s resource.SchemaResponse
+	r.Schema(ctx, resource.SchemaRequest{}, &s)
+	prior := webhookSourceModel{ID: types.StringValue("evc_1"), AuthMode: types.StringValue("signing"), Secret: types.StringValue("old"),
+		SecretSetAt: types.StringValue("then"), AllowedProjects: types.SetNull(types.StringType), AllowedAddresses: types.SetNull(types.StringType)}
+	for _, c := range []struct {
+		name string
+		mode types.String
+		kept bool
+	}{{"same mode", prior.AuthMode, true}, {"mode unknown", types.StringUnknown(), false}} {
+		state := tfsdk.State{Schema: s.Schema}
+		planned := prior
+		planned.AuthMode = c.mode
+		plan := tfsdk.Plan{Schema: s.Schema}
+		d := state.Set(ctx, &prior)
+		d.Append(plan.Set(ctx, &planned)...)
+		resp := &resource.ModifyPlanResponse{Plan: plan}
+		r.ModifyPlan(ctx, resource.ModifyPlanRequest{Plan: plan, State: state}, resp)
+		var got webhookSourceModel
+		d.Append(resp.Diagnostics...)
+		d.Append(resp.Plan.Get(ctx, &got)...)
+		if d.HasError() {
+			t.Fatal(d)
+		}
+		if kept := got.Secret.Equal(prior.Secret) && got.SecretSetAt.Equal(prior.SecretSetAt); kept != c.kept ||
+			(!c.kept && !(got.Secret.IsUnknown() && got.SecretSetAt.IsUnknown())) {
+			t.Errorf("%s: secret %v, set at %v", c.name, got.Secret, got.SecretSetAt)
+		}
+	}
+}
+
+// A source SpaceMan disabled, as after a restore, is warned about.
+func TestWebhookWarnDisabled(t *testing.T) {
+	var d diag.Diagnostics
+	warnDisabled(&client.WebhookSource{Name: "g"}, &d)
+	if len(d) != 0 {
+		t.Fatalf("diagnostics = %v", d)
+	}
+	var s client.WebhookSource
+	if err := json.Unmarshal([]byte(`{"name":"g","disabled_reason":"restored from a backup"}`), &s); err != nil {
+		t.Fatal(err)
+	}
+	warnDisabled(&s, &d)
+	if d.WarningsCount() != 1 || !strings.Contains(d[0].Detail(), "restored from a backup") {
+		t.Fatalf("diagnostics = %v", d)
 	}
 }
 

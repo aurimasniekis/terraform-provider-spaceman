@@ -61,7 +61,8 @@ func (b *base) webhookGone(ctx context.Context, d *diag.Diagnostics, summary str
 
 // ---- validators ----
 
-// signingTokenFormat checks a GitLab signing token without ever putting it in a diagnostic.
+// signingTokenFormat checks a GitLab signing token without ever putting it in a diagnostic. It is SpaceMan's check: the
+// encoded length too, because the base64 decoder skips line breaks.
 type signingTokenFormat struct{}
 
 func (signingTokenFormat) Description(context.Context) string {
@@ -76,9 +77,10 @@ func (signingTokenFormat) ValidateString(_ context.Context, req validator.String
 	}
 	enc, ok := strings.CutPrefix(req.ConfigValue.ValueString(), "whsec_")
 	key, err := base64.StdEncoding.Strict().DecodeString(enc)
-	if !ok || err != nil || len(key) != 32 {
+	if !ok || len(enc) != base64.StdEncoding.EncodedLen(32) || err != nil || len(key) != 32 {
 		resp.Diagnostics.AddAttributeError(req.Path, "Invalid signing token",
-			"The signing token must be whsec_ followed by the base64 of 32 bytes (the value is not shown).")
+			"The signing token must be whsec_ followed by the base64 of 32 bytes, with no white space around it: file() keeps a "+
+				"trailing newline, so use trimspace() (the value is not shown).")
 	}
 }
 
@@ -190,7 +192,10 @@ func (r *webhookSourceResource) Schema(_ context.Context, _ resource.SchemaReque
 			"auth_mode": optString("`signing` (default, GitLab 19.0 and later) or `secret_token` (older GitLab; no replay protection, needs an https "+
 				"public address, the secret is always generated). Changing it ends the old secret at once.",
 				stringvalidator.OneOf("signing", "secret_token")),
-			"enabled":          optBool("Whether events are accepted (`true` on create). Left out: kept as is, also when SpaceMan itself disabled the source."),
+			"enabled": optBool("Whether events are accepted (`true` on create). Left out: kept as is, also when SpaceMan itself disabled the source. " +
+				"**`enabled = true` turns a source on again that a restore of SpaceMan disabled**: a restore brings back revoked grants and old " +
+				"secrets, so it disables every source until an administrator has reviewed it, and the next apply would skip that review. Leave " +
+				"`enabled` out, or review the source first; a refresh warns about a source SpaceMan disabled."),
 			"allowed_projects": optStringSet("Projects (`group/project`) and groups (`group/`) the source accepts. Left out: kept as is (empty on create: no restriction). Set `[]` to lift it. Entries must differ by more than case.", distinctIgnoringCase{}),
 			"allowed_addresses": optStringSet("IP addresses and CIDR ranges requests may come from, in canonical form. Left out: kept as is (empty on create: no "+
 				"restriction). Set `[]` to lift it.", setvalidator.ValueStringsAre(canonicalAddress{})),
@@ -232,7 +237,8 @@ func rotates(plan, prior *webhookSourceModel) bool {
 	return mode || (!plan.SigningTokenWOVersion.IsNull() && !plan.SigningTokenWOVersion.Equal(prior.SigningTokenWOVersion))
 }
 
-// ModifyPlan keeps the secret and its time from the state unless the update rotates.
+// ModifyPlan keeps the secret and its time from the state unless the update rotates, or may: an auth_mode unknown until
+// apply can turn out to be another mode.
 func (r *webhookSourceResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
 	if req.Plan.Raw.IsNull() || req.State.Raw.IsNull() {
 		return
@@ -243,7 +249,7 @@ func (r *webhookSourceResource) ModifyPlan(ctx context.Context, req resource.Mod
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if rotates(&plan, &prior) {
+	if plan.AuthMode.IsUnknown() || rotates(&plan, &prior) {
 		plan.Secret, plan.SecretSetAt = types.StringUnknown(), types.StringUnknown()
 	} else {
 		plan.Secret, plan.SecretSetAt = prior.Secret, prior.SecretSetAt
@@ -329,8 +335,20 @@ func (r *webhookSourceResource) Read(ctx context.Context, req resource.ReadReque
 		m.Secret = types.StringNull()
 	}
 	r.toModel(s, &m)
+	warnDisabled(s, &resp.Diagnostics)
 	setVersion(ctx, resp.Private, s.Version, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
+}
+
+// warnDisabled says why SpaceMan itself disabled a source. Enabling it clears the reason, so the plan is the last
+// place it shows.
+func warnDisabled(s *client.WebhookSource, d *diag.Diagnostics) {
+	if s.DisabledReason == "" {
+		return
+	}
+	d.AddWarning("SpaceMan disabled the webhook source "+s.Name, "Reason: "+s.DisabledReason+". After a restore, revoked grants and old "+
+		"secrets are back: review the source, its grants and its secret before enabling it. With enabled = true in the configuration "+
+		"the next apply enables it.")
 }
 
 func (r *webhookSourceResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {

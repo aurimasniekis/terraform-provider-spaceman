@@ -22,6 +22,7 @@ type WebhookSource struct {
 	SourceKey        string   `json:"source_key"`
 	AuthMode         string   `json:"auth_mode"`
 	Enabled          bool     `json:"enabled"`
+	DisabledReason   string   `json:"disabled_reason"` // why SpaceMan itself disabled it; empty when it did not
 	AllowedProjects  []string `json:"allowed_projects"`
 	AllowedAddresses []string `json:"allowed_addresses"`
 	SecretSetAt      string   `json:"secret_set_at"`
