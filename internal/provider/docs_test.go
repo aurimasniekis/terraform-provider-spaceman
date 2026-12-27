@@ -195,7 +195,7 @@ so the token never leaves the configured origin.
 Durable configuration only: spaces and their roles, account bindings, accounts, harness profiles, role templates, prompts,
 skills, MCP servers and grants, event connections, templates and subscriptions, human-action types, their enablement and
 policies, approval policies, knowledge bases, dream configurations, limit overrides and queue policies, schedules,
-cross-space settings and peer grants, users with their grants and linked sign-in identities, OIDC providers with group
+cross-space settings and peer grants, reserved worker slots, users with their grants and linked sign-in identities, OIDC providers with group
 mappings, and API tokens for external services. Runtime state (runs, tasks, inbox items, messages, schedule occurrences, cross-space requests, human-action
 requests and responses, approvals, recordings) is never managed, and neither are password reset tokens, SSO link
 invitations, passwords and MFA enrollment. Some resources do return a secret SpaceMan shows only once and keep it in the

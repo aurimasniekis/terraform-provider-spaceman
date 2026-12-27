@@ -1,0 +1,1 @@
+terraform import spaceman_node_slot_reservation.platform nod_01j00000000000000000000000/spc_01j00000000000000000000000
