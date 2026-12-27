@@ -45,6 +45,26 @@ resource "spaceman_webhook_grant" "g" {
 	return hcl
 }
 
+// subscriptionHCL is a subscription of the webhook source, on its own events.
+func subscriptionHCL(extra string) string {
+	return fmt.Sprintf(`
+resource "spaceman_event_subscription" "c" {
+  space_id      = spaceman_space.s.id
+  name          = "confidential"
+  connection_id = spaceman_webhook_source.w.id
+  depends_on    = [spaceman_webhook_grant.g]
+  custom = jsonencode({
+    subject   = "evt.gitlab.${spaceman_webhook_source.w.source_key}.webhook.>"
+    title     = "GitLab"
+    body      = "b"
+    variables = []
+    filters   = []
+  })
+  %s
+}
+`, extra)
+}
+
 // TestAccWebhookSource covers the source and its grant: the generated secret, stable plans, an update that keeps the
 // secret, both kinds of rotation, import and destroy. The harness's central has a plain http address, so secret_token
 // mode is refused.
@@ -109,6 +129,12 @@ func TestAccWebhookSource(t *testing.T) {
 			},
 		)},
 		resource.TestStep{Config: webhookHCL(space, name, given, ""), PlanOnly: true},
+		// include_confidential on a subscription of the source: on, a stable plan, and off again.
+		resource.TestStep{Config: webhookHCL(space, name, given, "platform/payments/") + subscriptionHCL("include_confidential = true"),
+			Check: resource.TestCheckResourceAttr("spaceman_event_subscription.c", "include_confidential", "true")},
+		resource.TestStep{Config: webhookHCL(space, name, given, "platform/payments/") + subscriptionHCL("include_confidential = true"), PlanOnly: true},
+		resource.TestStep{Config: webhookHCL(space, name, given, "platform/payments/") + subscriptionHCL(""),
+			Check: resource.TestCheckResourceAttr("spaceman_event_subscription.c", "include_confidential", "false")},
 	)
 	l, err := acc.client.ListWebhookSources(context.Background())
 	if err != nil {
