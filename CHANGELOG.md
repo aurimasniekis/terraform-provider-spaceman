@@ -5,6 +5,29 @@ All notable changes to this provider are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+- `spaceman_node_slot_reservation`: keeps worker slots of a node for a space (SpaceMan ADR-0131, the CLI's
+  `spaceman node reserve-slots`), imported as `<node_id>/<space_id>`. **Needs SpaceMan 0.1.34 or later**; an older one is
+  reported as such.
+
+### Changed
+- `spaceman_webhook_source` and `spaceman_webhook_grant` refuse at plan time what SpaceMan refuses for its size:
+  `gitlab_url` and `path` over 500 characters, over 200 `allowed_projects` and over 100 `allowed_addresses`.
+
+### Fixed
+- An API token grant narrowed to `inquiry:*` permissions is now checked at plan time (role and domain), as other
+  permissions are.
+- The "Some subscriptions did not move to the new version" warning of `spaceman_event_template` no longer implies that
+  somebody else has to move a subscription whose `template_version_id` the same apply updates.
+- `spaceman_node`: an update no longer fails with a conflict when only the node's version moved since the refresh, as a
+  change of a slot reservation in the same apply does.
+- The GitHub release of a version carries its changelog section again; releases up to 0.1.14 were published without a text.
+
+### Upgrading
+- From 0.1.14 or earlier to 0.1.15 or later: `include_confidential` turned on for a subscription outside Terraform
+  (possible with SpaceMan 0.1.34) is turned off by the first apply unless the configuration sets it to `true`; the plan
+  shows `true -> false`.
+
 ## [0.1.15] - 2026-12-27
 
 Feature release, released alongside SpaceMan 0.1.34. It adds `spaceman_space_inquiry_settings`, `spaceman_webhook_source`
