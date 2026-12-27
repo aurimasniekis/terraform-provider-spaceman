@@ -159,6 +159,9 @@ func (p *spacemanProvider) Resources(context.Context) []func() resource.Resource
 		newTelegramBotResource,
 		newTelegramSettingsResource,
 		newSpaceTelegramResource,
+		newWebhookSourceResource,
+		newWebhookGrantResource,
+		newInquirySettingsResource,
 	}
 }
 

@@ -1,12 +1,15 @@
 package provider
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/aurimasniekis/terraform-provider-spaceman/internal/client"
@@ -50,7 +53,7 @@ func TestSubscriptionScopeErrors(t *testing.T) {
 		{"not an API error", errors.New("boom"), true, "boom"},
 	} {
 		var d diag.Diagnostics
-		addSubscriptionAPIError(&d, "Could not create the subscription", c.err, false, c.sent)
+		addSubscriptionAPIError(&d, "Could not create the subscription", c.err, false, c.sent, false)
 		if errs := d.Errors(); len(errs) != 1 || !strings.Contains(errs[0].Detail(), c.want) {
 			t.Errorf("%s: %v, want detail containing %q", c.name, errs, c.want)
 		}
@@ -84,6 +87,19 @@ func TestFleetScopeGrantErrors(t *testing.T) {
 	addFleetScopeAPIError(&d, "x", errors.New("boom"))
 	if len(d.Errors()) != 1 {
 		t.Errorf("plain error: %v", d)
+	}
+}
+
+// SpaceMan rewrites granted_at and granted_by on every PUT, so an update must plan them as unknown: a
+// UseStateForUnknown here fails a reason change with "Provider produced inconsistent result after apply".
+func TestFleetScopeGrantWriteFactsNotHeld(t *testing.T) {
+	var resp resource.SchemaResponse
+	newFleetScopeGrantResource().Schema(context.Background(), resource.SchemaRequest{}, &resp)
+	for _, name := range []string{"granted_at", "granted_by"} {
+		a, ok := resp.Schema.Attributes[name].(schema.StringAttribute)
+		if !ok || !a.Computed || len(a.PlanModifiers) != 0 {
+			t.Errorf("%s: want a computed attribute without plan modifiers, got %#v", name, resp.Schema.Attributes[name])
+		}
 	}
 }
 

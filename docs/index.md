@@ -47,9 +47,9 @@ policies, approval policies, knowledge bases, dream configurations, limit overri
 cross-space settings and peer grants, users with their grants and linked sign-in identities, OIDC providers with group
 mappings, and API tokens for external services. Runtime state (runs, tasks, inbox items, messages, schedule occurrences, cross-space requests, human-action
 requests and responses, approvals, recordings) is never managed, and neither are password reset tokens, SSO link
-invitations, passwords and MFA enrollment. Two resources do return a secret SpaceMan shows only once and keep it in the
+invitations, passwords and MFA enrollment. Some resources do return a secret SpaceMan shows only once and keep it in the
 state: `spaceman_node` (its enrollment token) and `spaceman_api_token` (an API token for an external service, SpaceMan
-ADR-0116); see below.
+ADR-0116); see below. `spaceman_webhook_source` keeps a secret too when SpaceMan generated it.
 
 ## Drift and ownership
 
@@ -62,7 +62,8 @@ Two resources differ on purpose. `spaceman_space_limits` owns exactly the limits
 attribute clears that override (the installation default applies again), overrides of other limits set elsewhere are kept,
 and destroying the resource clears only the overrides it owns. Authorization grants are owned whole:
 `spaceman_xspace_peer` (every flag defaults to off, so a flag turned on in the UI is drift), `spaceman_user_grants` and
-`spaceman_space_accounts` (the whole set).
+`spaceman_space_accounts` (the whole set). `spaceman_space_inquiry_settings`, which opens data to outside
+callers, is owned whole too.
 
 Every update sends `If-Match` with the object version read during the last refresh (kept in private state), so an apply never
 overwrites a change made after the plan was computed: it fails with a conflict and the next plan shows the change. Creates

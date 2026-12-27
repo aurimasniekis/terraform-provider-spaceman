@@ -64,9 +64,11 @@ func TestAccEventFleetScope(t *testing.T) {
 			resource.TestCheckResourceAttr("spaceman_event_fleet_scope_grant.g", "reason", "ops space, renamed"),
 			resource.TestCheckResourceAttr("spaceman_event_fleet_scope_grant.g", "fleet_subscriptions", "1"),
 		)},
-		resource.TestStep{ResourceName: "spaceman_event_fleet_scope_grant.g", ImportState: true, ImportStateVerify: true, ImportStateId: "", ImportStateIdFunc: func(s *terraform.State) (string, error) {
-			return stateAttr(s, "spaceman_event_fleet_scope_grant.g", "space_id"), nil
-		}},
+		resource.TestStep{ResourceName: "spaceman_event_fleet_scope_grant.g", ImportState: true, ImportStateVerify: true,
+			// The resource has no id attribute: the space identifies it.
+			ImportStateVerifyIdentifierAttribute: "space_id", ImportStateIdFunc: func(s *terraform.State) (string, error) {
+				return stateAttr(s, "spaceman_event_fleet_scope_grant.g", "space_id"), nil
+			}},
 		resource.TestStep{Config: hcl("space", "ops space, renamed", true), Check: resource.TestCheckResourceAttr("spaceman_event_subscription.own", "ingest_own_scope", "space")},
 		resource.TestStep{Config: hcl("space", "", false), Check: func(s *terraform.State) error {
 			_, err := acc.client.GetFleetScopeGrant(context.Background(), stateAttr(s, "spaceman_space.s", "id"))

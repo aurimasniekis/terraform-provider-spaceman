@@ -612,16 +612,18 @@ type Subscription struct {
 	WhilePaused  string       `json:"while_paused"`
 	IngestOwn    bool         `json:"ingest_own"`
 	// IngestOwnScope is "space" or "fleet" (SpaceMan 0.1.17, ADR-0106); empty from a central that predates it.
-	IngestOwnScope string              `json:"ingest_own_scope,omitempty"`
-	Custom         *TemplateDefinition `json:"custom,omitempty"`
-	Vars           map[string]string   `json:"vars"`
-	Subject        string              `json:"subject"`
-	Durable        string              `json:"durable"`
-	Consumer       string              `json:"consumer"`
-	Grant          string              `json:"grant"`
-	Enabled        bool                `json:"enabled"`
-	Cursor         Cursor              `json:"cursor"`
-	Version        int64               `json:"version"`
+	IngestOwnScope string `json:"ingest_own_scope,omitempty"`
+	// IncludeConfidential accepts a webhook source's confidential events; false from a central without webhook sources.
+	IncludeConfidential bool                `json:"include_confidential"`
+	Custom              *TemplateDefinition `json:"custom,omitempty"`
+	Vars                map[string]string   `json:"vars"`
+	Subject             string              `json:"subject"`
+	Durable             string              `json:"durable"`
+	Consumer            string              `json:"consumer"`
+	Grant               string              `json:"grant"`
+	Enabled             bool                `json:"enabled"`
+	Cursor              Cursor              `json:"cursor"`
+	Version             int64               `json:"version"`
 }
 
 // CreateSubscriptionInput is POST /spaces/{id}/subscriptions.
@@ -638,6 +640,8 @@ type CreateSubscriptionInput struct {
 	IngestOwn         bool                `json:"ingest_own,omitempty"`
 	// IngestOwnScope is sent only as "fleet": "space" is the default, and a central before 0.1.17 rejects the field.
 	IngestOwnScope string `json:"ingest_own_scope,omitempty"`
+	// IncludeConfidential is sent only when true: a central without webhook sources rejects the field.
+	IncludeConfidential bool `json:"include_confidential,omitempty"`
 }
 
 // UpdateSubscriptionInput is PUT /spaces/{id}/subscriptions/{sub}.
@@ -654,6 +658,8 @@ type UpdateSubscriptionInput struct {
 	IngestOwn *bool `json:"ingest_own,omitempty"`
 	// IngestOwnScope nil leaves the scope unchanged; the provider sends it only when it is fleet in the plan or was fleet before.
 	IngestOwnScope *string `json:"ingest_own_scope,omitempty"`
+	// IncludeConfidential nil leaves it unchanged; the provider sends it only when it is on in the plan or was on before.
+	IncludeConfidential *bool `json:"include_confidential,omitempty"`
 }
 
 // FleetScopeGrant is an installation administrator's grant that lets a space's subscriptions use ingest_own_scope fleet

@@ -58,6 +58,9 @@ and `terminal_rows` need SpaceMan **v0.1.1** or later.
 | `spaceman_telegram_bot` | `/telegram/bot` (singleton, import ID `telegram-bot`; write-only `bot_token_wo`; destroy turns Telegram off) |
 | `spaceman_telegram_settings` | `/telegram/settings` (singleton, import ID `telegram-settings`; link policy, lifetimes, limits, notification defaults; destroy resets to defaults) |
 | `spaceman_space_telegram` | `/spaces/{id}/telegram` (a space's Telegram opt-in; removed on destroy) |
+| `spaceman_space_inquiry_settings` | `/spaces/{id}/inquiry-settings` (owned whole, off by default; destroy restores the defaults; SpaceMan newer than 0.1.33) |
+| `spaceman_webhook_source` | `/webhook-sources` (GitLab webhooks; write-only `signing_token_wo`, or a generated secret kept in the state; SpaceMan newer than 0.1.33) |
+| `spaceman_webhook_grant` | `/webhook-sources/{id}/grants` (which space receives which GitLab project or group; SpaceMan newer than 0.1.33) |
 
 Data sources: `spaceman_node`, `spaceman_nodes`, `spaceman_space`, `spaceman_spaces`, `spaceman_event_template`,
 `spaceman_space_limits` (effective values and sources), `spaceman_user`.
@@ -73,14 +76,16 @@ Not available: the backup target and schedule (configuration file only).
 - **Ownership and drift (SM-API-005).** UI edits use the same API and show as drift for fields the configuration sets.
   Optional fields left out are not owned: their current value is kept and never shows as drift. `spaceman_space_limits`
   owns exactly the configured limits (removing one clears that override); authorization grants
-  (`spaceman_xspace_peer`, `spaceman_user_grants`, `spaceman_space_accounts`) are owned whole.
+  (`spaceman_xspace_peer`, `spaceman_user_grants`, `spaceman_space_accounts`) and `spaceman_space_inquiry_settings` are
+  owned whole.
 - **Optimistic concurrency.** Object versions are kept in private state and sent as `If-Match`; a change made after the
   plan makes the apply fail with a conflict instead of being overwritten. Where the API has no usable `If-Match` (queue
   policy, user grants) the provider re-reads the object and refuses when it changed since the refresh.
 - **Idempotent creates.** Creates send an `Idempotency-Key` where the API accepts one and retry safely on 502/503/504.
 - **Write-only secrets.** Credentials are write-only arguments (Terraform 1.11+) with a `<name>_version` companion: bump it
   to rotate. They never reach a plan or the state.
-- **Secrets in the state.** `spaceman_api_token` (SpaceMan ADR-0116) and `spaceman_node` keep a secret SpaceMan shows only
+- **Secrets in the state.** `spaceman_api_token` (SpaceMan ADR-0116), `spaceman_node` and a `spaceman_webhook_source`
+  whose secret SpaceMan generated keep a secret SpaceMan shows only
   once in the state, as a sensitive attribute. Protect the state backend (encrypted at rest, readable only by whoever may
   hold the token); the provider never logs the secret, and an imported token has none.
 - **Immutable versions.** Prompts, skills, event templates and human-action types publish one new version per content

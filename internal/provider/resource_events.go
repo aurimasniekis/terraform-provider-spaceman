@@ -388,25 +388,26 @@ type startModel struct {
 }
 
 type subscriptionModel struct {
-	ID                types.String `tfsdk:"id"`
-	SpaceID           types.String `tfsdk:"space_id"`
-	Name              types.String `tfsdk:"name"`
-	ConnectionID      types.String `tfsdk:"connection_id"`
-	TemplateVersionID types.String `tfsdk:"template_version_id"`
-	Follow            types.String `tfsdk:"follow"`
-	Custom            types.String `tfsdk:"custom"`
-	Vars              types.Map    `tfsdk:"vars"`
-	Enabled           types.Bool   `tfsdk:"enabled"`
-	Start             types.Object `tfsdk:"start"`
-	Delivery          types.String `tfsdk:"delivery"`
-	WhilePaused       types.String `tfsdk:"while_paused"`
-	IngestOwn         types.Bool   `tfsdk:"ingest_own"`
-	IngestOwnScope    types.String `tfsdk:"ingest_own_scope"`
-	TemplateID        types.String `tfsdk:"template_id"`
-	Subject           types.String `tfsdk:"subject"`
-	Durable           types.String `tfsdk:"durable"`
-	Consumer          types.String `tfsdk:"consumer"`
-	Grant             types.String `tfsdk:"grant"`
+	ID                  types.String `tfsdk:"id"`
+	SpaceID             types.String `tfsdk:"space_id"`
+	Name                types.String `tfsdk:"name"`
+	ConnectionID        types.String `tfsdk:"connection_id"`
+	TemplateVersionID   types.String `tfsdk:"template_version_id"`
+	Follow              types.String `tfsdk:"follow"`
+	Custom              types.String `tfsdk:"custom"`
+	Vars                types.Map    `tfsdk:"vars"`
+	Enabled             types.Bool   `tfsdk:"enabled"`
+	Start               types.Object `tfsdk:"start"`
+	Delivery            types.String `tfsdk:"delivery"`
+	WhilePaused         types.String `tfsdk:"while_paused"`
+	IngestOwn           types.Bool   `tfsdk:"ingest_own"`
+	IngestOwnScope      types.String `tfsdk:"ingest_own_scope"`
+	IncludeConfidential types.Bool   `tfsdk:"include_confidential"`
+	TemplateID          types.String `tfsdk:"template_id"`
+	Subject             types.String `tfsdk:"subject"`
+	Durable             types.String `tfsdk:"durable"`
+	Consumer            types.String `tfsdk:"consumer"`
+	Grant               types.String `tfsdk:"grant"`
 }
 
 func (r *subscriptionResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -471,6 +472,12 @@ func (r *subscriptionResource) Schema(_ context.Context, _ resource.SchemaReques
 					"A fleet-scoped subscription ingests only the identifying fields of the event data (`space_id`, `run_id`, `dialog_id`, `dialog`, " +
 					"`signal`, `detected_at`, `cleared_at`). Sent to SpaceMan only when it is `fleet` (or when leaving `fleet`), so configurations that do not " +
 					"set it keep working against an older SpaceMan. Needs SpaceMan 0.1.17 or later."},
+			"include_confidential": schema.BoolAttribute{Optional: true, Computed: true, Default: booldefault.StaticBool(false),
+				MarkdownDescription: "Accept confidential issues and confidential or internal comments of a GitLab webhook source " +
+					"(`spaceman_webhook_source`); default `false`. Only for a subscription on such a source. **Set by installation " +
+					"administrators only:** turning it on, and changing the subject, variables, definition or following while it is on, " +
+					"needs the provider's token to be an installation administrator's; turning it off does not. Sent to SpaceMan only when " +
+					"it is `true` (or when turning it off). It " + needsNewerSpaceMan + "."},
 			"template_id": computedString("The template of `template_version_id`."),
 			"subject":     schema.StringAttribute{Computed: true, MarkdownDescription: "The effective Pulse filter."},
 			"durable":     computedString("The durable name the Pulse operator must grant."),
@@ -556,6 +563,7 @@ func (r *subscriptionResource) toModel(s *client.Subscription, m *subscriptionMo
 	if s.IngestOwnScope == "" { // a central from before fleet scope
 		m.IngestOwnScope = types.StringValue("space")
 	}
+	m.IncludeConfidential = types.BoolValue(s.IncludeConfidential)
 	m.Enabled = types.BoolValue(s.Enabled)
 	m.Subject = types.StringValue(s.Subject)
 	m.Durable = types.StringValue(s.Durable)
@@ -596,7 +604,8 @@ func (r *subscriptionResource) Create(ctx context.Context, req resource.CreateRe
 	}
 	in := client.CreateSubscriptionInput{Name: m.Name.ValueString(), ConnectionID: m.ConnectionID.ValueString(), TemplateVersionID: strOrEmpty(m.TemplateVersionID),
 		Follow: strOrEmpty(m.Follow), Vars: stringMap(ctx, m.Vars, &resp.Diagnostics), Start: r.cursor(ctx, m.Start, &resp.Diagnostics),
-		Delivery: strOrEmpty(m.Delivery), WhilePaused: strOrEmpty(m.WhilePaused), IngestOwn: m.IngestOwn.ValueBool()}
+		Delivery: strOrEmpty(m.Delivery), WhilePaused: strOrEmpty(m.WhilePaused), IngestOwn: m.IngestOwn.ValueBool(),
+		IncludeConfidential: m.IncludeConfidential.ValueBool()}
 	if m.IngestOwnScope.ValueString() == "fleet" { // the default is left out: a central before 0.1.17 rejects the field
 		in.IngestOwnScope = "fleet"
 	}
@@ -613,7 +622,7 @@ func (r *subscriptionResource) Create(ctx context.Context, req resource.CreateRe
 	}
 	s, err := r.c.CreateSubscription(ctx, m.SpaceID.ValueString(), in)
 	if err != nil {
-		addSubscriptionAPIError(&resp.Diagnostics, "Could not create the subscription", err, in.IngestOwn, in.IngestOwnScope != "")
+		addSubscriptionAPIError(&resp.Diagnostics, "Could not create the subscription", err, in.IngestOwn, in.IngestOwnScope != "", in.IncludeConfidential)
 		return
 	}
 	if !m.Enabled.ValueBool() { // created enabled; disabling is an update
@@ -660,6 +669,8 @@ func (r *subscriptionResource) Update(ctx context.Context, req resource.UpdateRe
 		Vars: stringMap(ctx, m.Vars, &resp.Diagnostics), WhilePaused: strOrEmpty(m.WhilePaused)}
 	in.IngestOwn = ingestOwnPatch(m.IngestOwn, prior.IngestOwn)
 	in.IngestOwnScope = ingestOwnScopePatch(m.IngestOwnScope, prior.IngestOwnScope)
+	// The same rule as ingest_own: left out unless it is or was on, so older servers that reject the field keep working.
+	in.IncludeConfidential = ingestOwnPatch(m.IncludeConfidential, prior.IncludeConfidential)
 	if c := strOrEmpty(m.Custom); c != "" {
 		def, err := parseDefinition(c)
 		if err != nil {
@@ -694,7 +705,8 @@ func (r *subscriptionResource) Update(ctx context.Context, req resource.UpdateRe
 		}
 	}
 	if err != nil {
-		addSubscriptionAPIError(&resp.Diagnostics, "Could not update the subscription", err, in.IngestOwn != nil, in.IngestOwnScope != nil)
+		addSubscriptionAPIError(&resp.Diagnostics, "Could not update the subscription", err, in.IngestOwn != nil, in.IngestOwnScope != nil,
+			in.IncludeConfidential != nil)
 		return
 	}
 	m.TemplateID = prior.TemplateID
@@ -705,7 +717,16 @@ func (r *subscriptionResource) Update(ctx context.Context, req resource.UpdateRe
 
 // addSubscriptionAPIError reports a failed create or update. A SpaceMan that predates ingest_own rejects the field
 // (422 "unexpected property"), so when the request sent it the error says which SpaceMan version is needed.
-func addSubscriptionAPIError(d *diag.Diagnostics, summary string, err error, sentIngestOwn, sentScope bool) {
+func addSubscriptionAPIError(d *diag.Diagnostics, summary string, err error, sentIngestOwn, sentScope, sentConfidential bool) {
+	if sentConfidential && rejectsField(err, "include_confidential") {
+		d.AddError(summary, err.Error()+"\n\nThis SpaceMan has no include_confidential: it "+needsNewerSpaceMan+". Upgrade SpaceMan or set include_confidential = false.")
+		return
+	}
+	var forbidden *client.APIError
+	if sentConfidential && errors.As(err, &forbidden) && forbidden.Status == http.StatusForbidden && strings.Contains(forbidden.Detail, "confidential") {
+		d.AddError(summary, err.Error()+"\n\ninclude_confidential is set by installation administrators only: use an installation administrator's token.")
+		return
+	}
 	if sentScope && rejectsField(err, "ingest_own_scope") {
 		d.AddError(summary, err.Error()+"\n\ningest_own_scope needs SpaceMan 0.1.17 or later: SpaceMan rejected it. Upgrade SpaceMan or set ingest_own_scope = \"space\".")
 		return
@@ -787,6 +808,7 @@ func onlyFollowed(prior *subscriptionModel, cur *client.Subscription) bool {
 		return false
 	}
 	if cur.Name != prior.Name.ValueString() || cur.Enabled != prior.Enabled.ValueBool() || cur.ConnectionID != prior.ConnectionID.ValueString() ||
+		cur.IncludeConfidential != prior.IncludeConfidential.ValueBool() ||
 		cur.Subject != prior.Subject.ValueString() || cur.Custom != nil {
 		return false
 	}

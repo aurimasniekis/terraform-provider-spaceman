@@ -5,6 +5,31 @@ All notable changes to this provider are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+- `spaceman_space_inquiry_settings`: a space's read-only inquiries (SpaceMan ADR-0130). **Needs a SpaceMan release newer
+  than 0.1.33**; an older one is reported as such. Terraform owns all of the settings, off by default, and destroy restores
+  the defaults. Turning inquiries on needs an account confirmed by an installation administrator in SpaceMan, which
+  Terraform does not do.
+- `spaceman_webhook_source` and `spaceman_webhook_grant`: GitLab webhook sources and the projects a space receives from
+  them (SpaceMan ADR-0129). **Need a SpaceMan release newer than 0.1.33**; an older one is reported as such. A signing
+  token given in the write-only `signing_token_wo` never reaches the state; without it SpaceMan generates the secret,
+  which the provider keeps in the state as the sensitive `secret`. Raise `signing_token_wo_version` to rotate.
+- `spaceman_event_subscription.include_confidential` (default `false`): accept a GitLab webhook source's confidential
+  issues and comments. Set by installation administrators only. **Needs a SpaceMan release newer than 0.1.33** when on; a
+  configuration without it keeps working against an older SpaceMan.
+- `spaceman_space_limits.worker_stop_after_handback_minutes` (0-1440; SpaceMan's default 5; 0: never): how long a finished
+  worker run may sit idle before SpaceMan stops it (SpaceMan ADR-0120). **Needs SpaceMan 0.1.25 or later** when set; a
+  configuration without it keeps working against an older SpaceMan.
+
+### Changed
+- Built with Go 1.27.5 (was 1.27.4) and `golang.org/x/net` v0.64.0 (was v0.62.0), which fix GO-2026-7038,
+  GO-2026-7049, GO-2026-7051 and GO-2026-7052.
+
+### Fixed
+- `spaceman_event_fleet_scope_grant`: changing `reason` no longer fails with "Provider produced inconsistent result after
+  apply". SpaceMan rewrites `granted_at` and `granted_by` on every write of the grant, so an update now plans both as
+  known after apply. They describe the last write, not the first grant.
+
 ## [0.1.14] - 2026-12-04
 
 Feature release, released alongside SpaceMan 0.1.23. It adds the `spaceman_api_token` resource: its secret is kept in the

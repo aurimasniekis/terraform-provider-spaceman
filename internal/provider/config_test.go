@@ -121,7 +121,7 @@ func TestLimitAttributes(t *testing.T) {
 		}
 		seen[l.key] = true
 	}
-	if len(seen) != 33 || seen["max_top_level_tasks"] {
+	if len(seen) != 34 || seen["max_top_level_tasks"] {
 		t.Fatalf("limits = %v", seen)
 	}
 	for k := range limitChecks {
@@ -216,6 +216,24 @@ func TestWorktreeCleanupMessageCheck(t *testing.T) {
 	} {
 		if got := ok(c.n); got != c.want {
 			t.Errorf("worktree_cleanup_message_days = %d: valid %v, want %v", c.n, got, c.want)
+		}
+	}
+}
+
+// The finished-worker auto-stop limit takes 0 (never) to 1440 minutes.
+func TestWorkerStopAfterHandbackCheck(t *testing.T) {
+	const key = "worker_stop_after_handback_minutes"
+	for _, c := range []struct {
+		n    int64
+		want bool
+	}{
+		{0, true}, {5, true}, {1440, true},
+		{-1, false}, {1441, false},
+	} {
+		resp := &validator.Int64Response{}
+		limitChecks[key].ValidateInt64(context.Background(), validator.Int64Request{Path: path.Root(key), ConfigValue: types.Int64Value(c.n)}, resp)
+		if got := !resp.Diagnostics.HasError(); got != c.want {
+			t.Errorf("%s = %d: valid %v, want %v", key, c.n, got, c.want)
 		}
 	}
 }
