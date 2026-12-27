@@ -266,7 +266,7 @@ func (r *eventTemplateResource) publishVersion(ctx context.Context, versionID st
 		diags.AddWarning("Some subscriptions did not move to the new version",
 			fmt.Sprintf("Subscriptions following the template's latest version stay on their version when the new definition changes their "+
 				"subject or no longer binds their variables (a subject change needs a new Pulse grant), or when they have include_confidential on "+
-				"(an installation administrator moves those by setting template_version_id): %s.", strings.Join(res.HeldSubscriptions, ", ")))
+				"(an installation administrator moves those by setting template_version_id, unless this apply also updates their template_version_id): %s.", strings.Join(res.HeldSubscriptions, ", ")))
 	}
 	return true
 }

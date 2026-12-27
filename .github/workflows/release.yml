@@ -55,3 +55,9 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GPG_FINGERPRINT: ${{ steps.gpg.outputs.fingerprint }}
+      # The Registry and readers get the release text from GitHub: check that the published release has it.
+      - name: Check the release text
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: scripts/release-text.sh "$TAG" "$RUNNER_TEMP/notes.md"

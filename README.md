@@ -61,6 +61,7 @@ and `terminal_rows` need SpaceMan **v0.1.1** or later.
 | `spaceman_space_inquiry_settings` | `/spaces/{id}/inquiry-settings` (owned whole, off by default; destroy restores the defaults; SpaceMan 0.1.34 or later) |
 | `spaceman_webhook_source` | `/webhook-sources` (GitLab webhooks; write-only `signing_token_wo`, or a generated secret kept in the state; SpaceMan 0.1.34 or later) |
 | `spaceman_webhook_grant` | `/webhook-sources/{id}/grants` (which space receives which GitLab project or group; SpaceMan 0.1.34 or later) |
+| `spaceman_node_slot_reservation` | `/nodes/{node_id}/slots/{space_id}` (worker slots of a node kept for a space; SpaceMan 0.1.34 or later) |
 
 Data sources: `spaceman_node`, `spaceman_nodes`, `spaceman_space`, `spaceman_spaces`, `spaceman_event_template`,
 `spaceman_space_limits` (effective values and sources), `spaceman_user`.

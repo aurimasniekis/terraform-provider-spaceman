@@ -157,10 +157,7 @@ func (r *nodeResource) Update(ctx context.Context, req resource.UpdateRequest, r
 		in.Labels = cur.Labels
 	}
 	if in.Name != cur.Name || in.Description != cur.Description || !sameLabels(in.Labels, cur.Labels) {
-		v := getVersion(ctx, req.Private, &resp.Diagnostics)
-		if v == 0 {
-			v = cur.Version
-		}
+		v := nodeUpdateVersion(getVersion(ctx, req.Private, &resp.Diagnostics), cur, &prior, stringMap(ctx, prior.Labels, &resp.Diagnostics))
 		if n, err = r.c.UpdateNode(ctx, id, v, in); err != nil {
 			addAPIError(&resp.Diagnostics, "Could not update the node", err)
 			return
@@ -243,6 +240,17 @@ func (r *nodeResource) Delete(ctx context.Context, req resource.DeleteRequest, r
 
 func (r *nodeResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	importPassthrough(ctx, req, resp)
+}
+
+// nodeUpdateVersion is the If-Match of an update. A node's version also changes when what Terraform writes did not, above
+// all with a reservation of its worker slots (which an apply can change just before this update), so the current version
+// is used while the node still holds what the state says.
+func nodeUpdateVersion(stored int64, cur *client.Node, prior *nodeResourceModel, priorLabels map[string]string) int64 {
+	if stored == 0 || (cur.Name == prior.Name.ValueString() && cur.Description == prior.Description.ValueString() &&
+		sameLabels(cur.Labels, priorLabels) && (cur.State != "disabled") == prior.Enabled.ValueBool()) {
+		return cur.Version
+	}
+	return stored
 }
 
 func sameLabels(a, b map[string]string) bool {

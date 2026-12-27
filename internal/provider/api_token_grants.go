@@ -89,7 +89,7 @@ type permissionInfo struct {
 	globalOnly bool
 }
 
-// permissionCatalog mirrors SpaceMan 0.1.23's catalog for the plan-time check. A name missing here is not an error at
+// permissionCatalog mirrors SpaceMan 0.1.34's catalog for the plan-time check. A name missing here is not an error at
 // plan time (a newer SpaceMan may know it): SpaceMan answers 422 for a name it does not know.
 var permissionCatalog = buildPermissionCatalog()
 
@@ -102,17 +102,18 @@ func buildPermissionCatalog() map[string]permissionInfo {
 	}
 	add("viewer", false, "space:read", "run:read", "inbox:read", "inbox:read_own", "queue:read", "queue:read_own", "message:read",
 		"human_action:read", "attachment:read", "subscription:read", "kb:read", "memory:read", "space_config:read", "template:read",
-		"human_type:read", "prompt:read", "mcp:read", "skill:read", "approval_policy:read", "xspace:read")
+		"human_type:read", "prompt:read", "mcp:read", "skill:read", "approval_policy:read", "xspace:read", "inquiry:read_own")
 	add("viewer", true, "node:read")
 	add("operator", false, "space:write", "run:control", "run:diagnose", "terminal:watch", "recording:read", "inbox:write", "queue:write",
 		"message:write", "human_action:respond", "approval:decide", "attachment:write", "subscription:write", "replay:execute",
-		"kb:write", "memory:write", "space_config:write", "xspace:write")
+		"kb:write", "memory:write", "space_config:write", "xspace:write", "inquiry:ask", "inquiry:read", "inquiry:review")
 	add("operator", true, "event_connection:read")
 	add("admin", false, "space:export", "terminal:takeover", "recording:delete", "secret:write", "retention:write",
 		"space_role_rename:admin", "telegram_group:write", "human_type_permission:write")
 	add("admin", true, "space:create", "space:purge", "space:relocate", "node:write", "node:enroll", "approval_policy:write",
 		"template:write", "human_type:write", "prompt:write", "mcp:write", "skill:write", "account:read", "account:write",
-		"event_connection:write", "user:read", "user:write", "token:admin", "audit:read", "backup:run", "system:read", "system:write")
+		"event_connection:write", "user:read", "user:write", "token:admin", "audit:read", "backup:run", "system:read", "system:write",
+		"inquiry:configure")
 	return m
 }
 

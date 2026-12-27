@@ -49,5 +49,5 @@ release:
   extra_files:
     - glob: terraform-registry-manifest.json
       name_template: "{{ .ProjectName }}_{{ .Version }}_manifest.json"
-changelog:
-  disable: true
+# No `changelog:` section: `changelog.disable` also drops the text given with --release-notes (GoReleaser's changelog step,
+# which loads that file, is skipped as a whole). With --release-notes given, no changelog is generated from commits.
