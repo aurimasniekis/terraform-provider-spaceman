@@ -246,7 +246,8 @@ func (r *nodeResource) ImportState(ctx context.Context, req resource.ImportState
 // all with a reservation of its worker slots (which an apply can change just before this update), so the current version
 // is used while the node still holds what the state says.
 func nodeUpdateVersion(stored int64, cur *client.Node, prior *nodeResourceModel, priorLabels map[string]string) int64 {
-	if stored == 0 || (cur.Name == prior.Name.ValueString() && cur.Description == prior.Description.ValueString() && sameLabels(cur.Labels, priorLabels)) {
+	if stored == 0 || (cur.Name == prior.Name.ValueString() && cur.Description == prior.Description.ValueString() &&
+		sameLabels(cur.Labels, priorLabels) && (cur.State != "disabled") == prior.Enabled.ValueBool()) {
 		return cur.Version
 	}
 	return stored

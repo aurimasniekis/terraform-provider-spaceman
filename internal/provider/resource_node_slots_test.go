@@ -103,17 +103,21 @@ func TestSlotReservationOlderSpaceMan(t *testing.T) {
 }
 
 func TestNodeUpdateVersion(t *testing.T) {
-	prior := &nodeResourceModel{Name: types.StringValue("a"), Description: types.StringValue("d")}
 	for _, c := range []struct {
-		name   string
-		stored int64
-		cur    client.Node
-		want   int64
+		name    string
+		stored  int64
+		enabled bool // the state's enabled
+		cur     client.Node
+		want    int64
 	}{
-		{"only the version moved", 3, client.Node{Name: "a", Description: "d", Version: 5}, 5},
-		{"changed elsewhere", 3, client.Node{Name: "a", Description: "other", Version: 5}, 3},
-		{"nothing stored", 0, client.Node{Name: "b", Version: 5}, 5},
+		{"only the version moved", 3, true, client.Node{Name: "a", Description: "d", State: "active", Version: 5}, 5},
+		{"changed elsewhere", 3, true, client.Node{Name: "a", Description: "other", State: "active", Version: 5}, 3},
+		{"nothing stored", 0, true, client.Node{Name: "b", State: "active", Version: 5}, 5},
+		{"disabled by somebody else", 3, true, client.Node{Name: "a", Description: "d", State: "disabled", Version: 5}, 3},
+		{"enabled by somebody else", 3, false, client.Node{Name: "a", Description: "d", State: "active", Version: 5}, 3},
+		{"disabled as the state says", 3, false, client.Node{Name: "a", Description: "d", State: "disabled", Version: 5}, 5},
 	} {
+		prior := &nodeResourceModel{Name: types.StringValue("a"), Description: types.StringValue("d"), Enabled: types.BoolValue(c.enabled)}
 		if got := nodeUpdateVersion(c.stored, &c.cur, prior, nil); got != c.want {
 			t.Errorf("%s: %d, want %d", c.name, got, c.want)
 		}
