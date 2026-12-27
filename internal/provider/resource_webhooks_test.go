@@ -123,7 +123,7 @@ func TestWebhookPlanSecret(t *testing.T) {
 			t.Fatal(d)
 		}
 		if kept := got.Secret.Equal(prior.Secret) && got.SecretSetAt.Equal(prior.SecretSetAt); kept != c.kept ||
-			(!c.kept && !(got.Secret.IsUnknown() && got.SecretSetAt.IsUnknown())) {
+			!c.kept && (!got.Secret.IsUnknown() || !got.SecretSetAt.IsUnknown()) {
 			t.Errorf("%s: secret %v, set at %v", c.name, got.Secret, got.SecretSetAt)
 		}
 	}
