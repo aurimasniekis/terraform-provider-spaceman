@@ -53,7 +53,7 @@ func TestSubscriptionScopeErrors(t *testing.T) {
 		{"not an API error", errors.New("boom"), true, "boom"},
 	} {
 		var d diag.Diagnostics
-		addSubscriptionAPIError(&d, "Could not create the subscription", c.err, false, c.sent)
+		addSubscriptionAPIError(&d, "Could not create the subscription", c.err, false, c.sent, false)
 		if errs := d.Errors(); len(errs) != 1 || !strings.Contains(errs[0].Detail(), c.want) {
 			t.Errorf("%s: %v, want detail containing %q", c.name, errs, c.want)
 		}
