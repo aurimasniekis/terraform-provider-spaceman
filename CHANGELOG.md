@@ -5,6 +5,11 @@ All notable changes to this provider are documented here. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+- `spaceman_event_fleet_scope_grant`: changing `reason` no longer fails with "Provider produced inconsistent result after
+  apply". SpaceMan rewrites `granted_at` and `granted_by` on every write of the grant, so an update now plans both as
+  known after apply. They describe the last write, not the first grant.
+
 ## [0.1.14] - 2026-12-04
 
 Feature release, released alongside SpaceMan 0.1.23. It adds the `spaceman_api_token` resource: its secret is kept in the
