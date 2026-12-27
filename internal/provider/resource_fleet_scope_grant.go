@@ -46,10 +46,11 @@ func (r *fleetScopeGrantResource) Schema(_ context.Context, _ resource.SchemaReq
 			"space_id": requiredReplace("The space that receives the grant (not archived). Changing it replaces the grant. Also the import ID."),
 			"reason": schema.StringAttribute{Optional: true, Validators: []validatorString{stringvalidator.LengthAtMost(500)},
 				MarkdownDescription: "Why the space may ingest every space's run dialog events (at most 500 characters); recorded on the grant and in the audit log. Changing it replaces the reason in place."},
-			// No UseStateForUnknown: SpaceMan rewrites both on every PUT (a new reason too), so an update plans them as
-			// unknown. A read returns the stored values, so an unchanged configuration plans no change.
-			"granted_at":          schema.StringAttribute{Computed: true, MarkdownDescription: "When SpaceMan last wrote the grant, on creation or when its reason was replaced (RFC 3339)."},
-			"granted_by":          schema.StringAttribute{Computed: true, MarkdownDescription: "Who last wrote the grant."},
+			// No UseStateForUnknown: SpaceMan before 0.1.34 rewrites both on every PUT (a new reason too), so an update
+			// plans them as unknown; 0.1.34 keeps them, which an unknown allows as well. A read returns the stored values,
+			// so an unchanged configuration plans no change.
+			"granted_at":          schema.StringAttribute{Computed: true, MarkdownDescription: "When the space was first given the grant (RFC 3339); replacing the reason keeps it. SpaceMan before 0.1.34 sets it again on every write, and a grant made there keeps the time of its last write after an upgrade."},
+			"granted_by":          schema.StringAttribute{Computed: true, MarkdownDescription: "Who first gave the grant. Before SpaceMan 0.1.34: who last wrote it, which a grant made there keeps after an upgrade."},
 			"fleet_subscriptions": schema.Int64Attribute{Computed: true, MarkdownDescription: "How many of the space's subscriptions currently use `ingest_own_scope = \"fleet\"` (read-only)."},
 		},
 	}

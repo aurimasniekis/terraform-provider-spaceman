@@ -26,14 +26,14 @@ import (
 	"github.com/aurimasniekis/terraform-provider-spaceman/internal/client"
 )
 
-// needsNewerSpaceMan ends the diagnostics about an API that SpaceMan 0.1.33 and earlier do not have.
-const needsNewerSpaceMan = "needs a SpaceMan release newer than 0.1.33"
+// needsSpaceMan0134 ends the descriptions and diagnostics of what SpaceMan has only from 0.1.34.
+const needsSpaceMan0134 = "needs SpaceMan 0.1.34 or later"
 
 // addMissingAPIError reports a failed call of an operation that older SpaceMan versions lack. A 404 is ambiguous (no
 // such object, or no such operation), so probe, a call that answers 404 only on such a server, decides.
 func addMissingAPIError(d *diag.Diagnostics, summary, what string, err, probe error) {
 	if client.IsNotFound(err) && client.IsNotFound(probe) {
-		d.AddError(summary, err.Error()+"\n\nThis SpaceMan has no "+what+": the resource "+needsNewerSpaceMan+". Upgrade SpaceMan.")
+		d.AddError(summary, err.Error()+"\n\nThis SpaceMan has no "+what+": the resource "+needsSpaceMan0134+". Upgrade SpaceMan.")
 		return
 	}
 	addAPIError(d, summary, err)
@@ -175,7 +175,7 @@ func (r *webhookSourceResource) Schema(_ context.Context, _ resource.SchemaReque
 	}
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "A GitLab webhook source: GitLab posts its events to SpaceMan (`/webhook-sources`, SpaceMan ADR-0129). It " +
-			"**" + needsNewerSpaceMan + "**, and the provider's token must be an installation administrator's. A source without " +
+			"**" + needsSpaceMan0134 + "**, and the provider's token must be an installation administrator's. A source without " +
 			"`space_id` belongs to the installation and reaches a space only through `spaceman_webhook_grant`. One source is one trust " +
 			"boundary: whoever holds its secret can forge events for every project it covers.\n\n" +
 			"**The secret.** Either give GitLab's signing token in `signing_token_wo` (write-only: never in a plan or the state), or leave " +
@@ -467,7 +467,7 @@ func (r *webhookGrantResource) Schema(_ context.Context, _ resource.SchemaReques
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Gives a space a GitLab project or group of an installation's webhook source " +
 			"(`/webhook-sources/{source_id}/grants`, SpaceMan ADR-0129). Without a grant the space sees none of the source's events. It " +
-			"**" + needsNewerSpaceMan + "**, and the provider's token must be an installation administrator's. A space's own source has " +
+			"**" + needsSpaceMan0134 + "**, and the provider's token must be an installation administrator's. A space's own source has " +
 			"no grants. Every change replaces the grant. Import with `<source_id>/<grant_id>`.",
 		Attributes: map[string]schema.Attribute{
 			"id":        idAttr("The grant ID."),

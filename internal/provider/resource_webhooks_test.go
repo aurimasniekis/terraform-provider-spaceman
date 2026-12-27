@@ -185,7 +185,7 @@ func TestWebhookMissingAPI(t *testing.T) {
 		if gone := b.webhookGone(context.Background(), &d, "read", notFound); gone != c.wantGone {
 			t.Errorf("%s: gone = %v", c.name, gone)
 		}
-		if !c.wantGone && (len(d.Errors()) != 1 || !strings.Contains(d.Errors()[0].Detail(), needsNewerSpaceMan)) {
+		if !c.wantGone && (len(d.Errors()) != 1 || !strings.Contains(d.Errors()[0].Detail(), needsSpaceMan0134)) {
 			t.Errorf("%s: %v", c.name, d)
 		}
 		srv.Close()

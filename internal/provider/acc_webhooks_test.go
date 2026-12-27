@@ -146,3 +146,70 @@ func TestAccWebhookSource(t *testing.T) {
 		}
 	}
 }
+
+// TestAccWebhookConfidentialFollow covers what include_confidential does with follow = "latest": publishing a new
+// template version leaves the subscription on its version, and turning the flag off moves it to the latest one.
+// ignore_changes keeps the starting version in the plan, so that only SpaceMan could move the subscription.
+func TestAccWebhookConfidentialFollow(t *testing.T) {
+	requireAPI(t, "webhook sources", func(ctx context.Context) error { _, err := acc.client.ListWebhookSources(ctx); return err })
+	sfx := suffix()
+	space := spaceHCL("tf-glf-"+sfx, "Webhooks", "receive", acc.nodeA.ID)
+	hcl := func(title string, confidential bool) string {
+		return webhookHCL(space, "tf-glf-"+sfx, "", "platform/payments/") + fmt.Sprintf(`
+resource "spaceman_event_template" "t" {
+  slug = "tf-glf-%s"
+  name = "Follow"
+  definition = jsonencode({
+    subject   = "evt.gitlab.${spaceman_webhook_source.w.source_key}.webhook.>"
+    title     = %q
+    body      = "b"
+    variables = []
+    filters   = []
+  })
+}
+
+resource "spaceman_event_subscription" "c" {
+  space_id             = spaceman_space.s.id
+  name                 = "followed"
+  connection_id        = spaceman_webhook_source.w.id
+  template_version_id  = spaceman_event_template.t.latest_version_id
+  follow               = "latest"
+  include_confidential = %t
+  depends_on           = [spaceman_webhook_grant.g]
+
+  lifecycle {
+    ignore_changes = [template_version_id]
+  }
+}
+`, sfx, title, confidential)
+	}
+	var first string
+	// onVersion checks the version SpaceMan has the subscription on against the one it started on.
+	onVersion := func(moved bool) resource.TestCheckFunc {
+		return func(s *terraform.State) error {
+			sub, err := acc.client.GetSubscription(context.Background(), stateAttr(s, "spaceman_event_subscription.c", "space_id"), stateAttr(s, "spaceman_event_subscription.c", "id"))
+			if err != nil {
+				return err
+			}
+			want := first
+			if moved {
+				want = stateAttr(s, "spaceman_event_template.t", "latest_version_id")
+			}
+			if sub.Template == nil || sub.Template.VersionID != want {
+				return fmt.Errorf("subscription template %+v, want version %s", sub.Template, want)
+			}
+			return nil
+		}
+	}
+	accSteps(t,
+		resource.TestStep{Config: hcl("one", true), Check: func(s *terraform.State) error {
+			first = stateAttr(s, "spaceman_event_template.t", "latest_version_id")
+			return nil
+		}},
+		resource.TestStep{Config: hcl("two", true), Check: resource.ComposeAggregateTestCheckFunc(
+			resource.TestCheckResourceAttr("spaceman_event_template.t", "latest_version", "2"), onVersion(false))},
+		resource.TestStep{Config: hcl("two", true), PlanOnly: true},
+		resource.TestStep{Config: hcl("two", false), Check: onVersion(true)},
+		resource.TestStep{Config: hcl("two", false), PlanOnly: true},
+	)
+}

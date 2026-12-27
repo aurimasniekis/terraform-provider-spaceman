@@ -220,7 +220,7 @@ func (r *eventTemplateResource) Schema(_ context.Context, _ resource.SchemaReque
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "A custom event template (`/event-templates`). `definition` and `notes` describe the latest published version; changing them " +
 			"publishes the next immutable version (`PUT /event-templates/{id}/draft`, `POST /event-template-versions/{id}/publish`). Subscriptions " +
-			"that follow the latest version move to it when its subject stays the same; the others are reported. SpaceMan has no API to rename or " +
+			"that follow the latest version move to it when its subject stays the same and they do not include confidential events; the others are reported. SpaceMan has no API to rename or " +
 			"delete a template: identifying fields are fixed and destroying the resource only removes it from Terraform's state.",
 		Attributes: map[string]schema.Attribute{
 			"id":          idAttr("The template ID."),
@@ -265,7 +265,8 @@ func (r *eventTemplateResource) publishVersion(ctx context.Context, versionID st
 	if len(res.HeldSubscriptions) > 0 {
 		diags.AddWarning("Some subscriptions did not move to the new version",
 			fmt.Sprintf("Subscriptions following the template's latest version stay on their version when the new definition changes their "+
-				"subject or no longer binds their variables (a subject change needs a new Pulse grant): %s.", strings.Join(res.HeldSubscriptions, ", ")))
+				"subject or no longer binds their variables (a subject change needs a new Pulse grant), or when they have include_confidential on "+
+				"(an installation administrator moves those by setting template_version_id): %s.", strings.Join(res.HeldSubscriptions, ", ")))
 	}
 	return true
 }
@@ -429,7 +430,7 @@ func (r *subscriptionResource) Schema(_ context.Context, _ resource.SchemaReques
 				PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()}},
 			"follow": schema.StringAttribute{Optional: true, Computed: true, Default: stringDefault("pinned"),
 				Validators:          []validatorString{stringvalidator.OneOf("pinned", "latest")},
-				MarkdownDescription: "`pinned` (default) or `latest` (move to newly published versions that keep the subject)."},
+				MarkdownDescription: "`pinned` (default) or `latest` (move to newly published versions that keep the subject, unless `include_confidential` is on)."},
 			"custom": schema.StringAttribute{Optional: true, Validators: []validatorString{definitionValidator{}},
 				MarkdownDescription: "A custom definition as JSON instead of a template version (cannot follow)."},
 			"vars": schema.MapAttribute{Optional: true, Computed: true, ElementType: types.StringType,
@@ -477,7 +478,10 @@ func (r *subscriptionResource) Schema(_ context.Context, _ resource.SchemaReques
 					"(`spaceman_webhook_source`); default `false`. Only for a subscription on such a source. **Set by installation " +
 					"administrators only:** turning it on, and changing the subject, variables, definition or following while it is on, " +
 					"needs the provider's token to be an installation administrator's; turning it off does not. Sent to SpaceMan only when " +
-					"it is `true` (or when turning it off). It " + needsNewerSpaceMan + "."},
+					"it is `true` (or when turning it off). With `follow = \"latest\"`, publishing a new template version does not move a " +
+					"subscription while this is on: it stays on its version until an installation administrator sets `template_version_id` " +
+					"to the newer one, or until this is turned off, which moves it to the latest version if that keeps the subject. " +
+					"It " + needsSpaceMan0134 + "."},
 			"template_id": computedString("The template of `template_version_id`."),
 			"subject":     schema.StringAttribute{Computed: true, MarkdownDescription: "The effective Pulse filter."},
 			"durable":     computedString("The durable name the Pulse operator must grant."),
@@ -719,7 +723,7 @@ func (r *subscriptionResource) Update(ctx context.Context, req resource.UpdateRe
 // (422 "unexpected property"), so when the request sent it the error says which SpaceMan version is needed.
 func addSubscriptionAPIError(d *diag.Diagnostics, summary string, err error, sentIngestOwn, sentScope, sentConfidential bool) {
 	if sentConfidential && rejectsField(err, "include_confidential") {
-		d.AddError(summary, err.Error()+"\n\nThis SpaceMan has no include_confidential: it "+needsNewerSpaceMan+". Upgrade SpaceMan or set include_confidential = false.")
+		d.AddError(summary, err.Error()+"\n\nThis SpaceMan has no include_confidential: it "+needsSpaceMan0134+". Upgrade SpaceMan or set include_confidential = false.")
 		return
 	}
 	var forbidden *client.APIError

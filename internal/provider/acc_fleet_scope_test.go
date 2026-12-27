@@ -38,6 +38,11 @@ func TestAccEventFleetScope(t *testing.T) {
 	hcl := func(scope, reason string, grant bool) string {
 		return fleetScopeHCL(sfx, slug, acc.nodeA.ID, acc.pulseURL, acc.creds, scope, reason, grant)
 	}
+	// SpaceMan 0.1.34 keeps who gave the grant first, and when; an older one rewrites both. The webhook source API came with
+	// 0.1.34, so it tells them apart.
+	_, probe := acc.client.ListWebhookSources(context.Background())
+	keepsFirst := !client.IsNotFound(probe)
+	var grantedAt string
 	accSteps(t,
 		resource.TestStep{Config: hcl("fleet", "", false), ExpectError: regexp.MustCompile(`(?s)fleet-scope grant`)},
 		resource.TestStep{
@@ -48,6 +53,7 @@ func TestAccEventFleetScope(t *testing.T) {
 				resource.TestCheckResourceAttrSet("spaceman_event_fleet_scope_grant.g", "granted_at"),
 				resource.TestCheckResourceAttrSet("spaceman_event_fleet_scope_grant.g", "granted_by"),
 				func(s *terraform.State) error {
+					grantedAt = stateAttr(s, "spaceman_event_fleet_scope_grant.g", "granted_at")
 					sub, err := acc.client.GetSubscription(context.Background(), stateAttr(s, "spaceman_event_subscription.own", "space_id"), stateAttr(s, "spaceman_event_subscription.own", "id"))
 					if err != nil {
 						return err
@@ -63,6 +69,12 @@ func TestAccEventFleetScope(t *testing.T) {
 		resource.TestStep{Config: hcl("fleet", "ops space, renamed", true), Check: resource.ComposeAggregateTestCheckFunc(
 			resource.TestCheckResourceAttr("spaceman_event_fleet_scope_grant.g", "reason", "ops space, renamed"),
 			resource.TestCheckResourceAttr("spaceman_event_fleet_scope_grant.g", "fleet_subscriptions", "1"),
+			func(s *terraform.State) error {
+				if got := stateAttr(s, "spaceman_event_fleet_scope_grant.g", "granted_at"); keepsFirst && got != grantedAt {
+					return fmt.Errorf("granted_at changed with the reason: %s, was %s", got, grantedAt)
+				}
+				return nil
+			},
 		)},
 		resource.TestStep{ResourceName: "spaceman_event_fleet_scope_grant.g", ImportState: true, ImportStateVerify: true,
 			// The resource has no id attribute: the space identifies it.

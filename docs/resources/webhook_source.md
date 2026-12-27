@@ -7,7 +7,7 @@ description: |-
 
 # spaceman_webhook_source (Resource)
 
-A GitLab webhook source: GitLab posts its events to SpaceMan (`/webhook-sources`, SpaceMan ADR-0129). It **needs a SpaceMan release newer than 0.1.33**, and the provider's token must be an installation administrator's. A source without `space_id` belongs to the installation and reaches a space only through `spaceman_webhook_grant`. One source is one trust boundary: whoever holds its secret can forge events for every project it covers.
+A GitLab webhook source: GitLab posts its events to SpaceMan (`/webhook-sources`, SpaceMan ADR-0129). It **needs SpaceMan 0.1.34 or later**, and the provider's token must be an installation administrator's. A source without `space_id` belongs to the installation and reaches a space only through `spaceman_webhook_grant`. One source is one trust boundary: whoever holds its secret can forge events for every project it covers.
 
 **The secret.** Either give GitLab's signing token in `signing_token_wo` (write-only: never in a plan or the state), or leave it out and SpaceMan generates the secret, which it shows once: the provider then keeps it in the **state** as the sensitive `secret`, so protect the state backend. Change `signing_token_wo_version` to rotate. A source in use by a subscription cannot be destroyed. Import takes the source ID and adopts no secret.
 

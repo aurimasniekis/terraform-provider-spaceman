@@ -140,7 +140,7 @@ func (r *inquirySettingsResource) Schema(_ context.Context, _ resource.SchemaReq
 	}
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "A space's read-only inquiries (`GET/PUT /spaces/{id}/inquiry-settings`, SpaceMan ADR-0130): whether outside " +
-			"callers may ask about the project, and what a model may read to answer. It **" + needsNewerSpaceMan + "**, and the " +
+			"callers may ask about the project, and what a model may read to answer. It **" + needsSpaceMan0134 + "**, and the " +
 			"provider's token must be an installation administrator's.\n\n" +
 			"**Turned on, answers leave the installation**, by default without a person looking at them. Turning on, and widening while " +
 			"on, also needs an account that an installation administrator has confirmed in SpaceMan; Terraform does not confirm it. " +
@@ -246,7 +246,7 @@ func (r *inquirySettingsResource) toModel(s *client.InquirySettings, m *inquiryS
 func (r *inquirySettingsResource) addError(ctx context.Context, d *diag.Diagnostics, summary, spaceID string, err error) {
 	if client.IsNotFound(err) {
 		if _, serr := r.c.GetSpace(ctx, spaceID); serr == nil {
-			d.AddError(summary, err.Error()+"\n\nThis SpaceMan has no inquiries: the resource "+needsNewerSpaceMan+". Upgrade SpaceMan.")
+			d.AddError(summary, err.Error()+"\n\nThis SpaceMan has no inquiries: the resource "+needsSpaceMan0134+". Upgrade SpaceMan.")
 			return
 		}
 	}
