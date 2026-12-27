@@ -18,6 +18,10 @@ All notable changes to this provider are documented here. The format is based on
   worker run may sit idle before SpaceMan stops it (SpaceMan ADR-0120). **Needs SpaceMan 0.1.25 or later** when set; a
   configuration without it keeps working against an older SpaceMan.
 
+### Changed
+- Built with Go 1.27.5 (was 1.27.4) and `golang.org/x/net` v0.64.0 (was v0.62.0), which fix GO-2026-7038,
+  GO-2026-7049, GO-2026-7051 and GO-2026-7052.
+
 ### Fixed
 - `spaceman_event_fleet_scope_grant`: changing `reason` no longer fails with "Provider produced inconsistent result after
   apply". SpaceMan rewrites `granted_at` and `granted_by` on every write of the grant, so an update now plans both as
