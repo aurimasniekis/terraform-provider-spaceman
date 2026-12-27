@@ -5,6 +5,11 @@ All notable changes to this provider are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+- `spaceman_space_limits.worker_stop_after_handback_minutes` (0-1440; SpaceMan's default 5; 0: never): how long a finished
+  worker run may sit idle before SpaceMan stops it (SpaceMan ADR-0120). **Needs SpaceMan 0.1.25 or later** when set; a
+  configuration without it keeps working against an older SpaceMan.
+
 ### Fixed
 - `spaceman_event_fleet_scope_grant`: changing `reason` no longer fails with "Provider produced inconsistent result after
   apply". SpaceMan rewrites `granted_at` and `granted_by` on every write of the grant, so an update now plans both as

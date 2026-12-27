@@ -60,6 +60,8 @@ var spaceLimitAttrs = []limitAttr{
 	{"terminal_rows", "Height new runs' terminals are held at, in rows (10-200; 0: the node's default size). A size applies only when " +
 		"`terminal_cols` is set too (both non-zero); runs already started keep their size. Changing it needs `terminal:takeover` (space " +
 		"admins). Requires SpaceMan 0.1.1 or later."},
+	{"worker_stop_after_handback_minutes", "Minutes a live worker run may sit idle at its prompt after its task left running before SpaceMan " +
+		"stops it (0-1440; SpaceMan's default 5; 0: never). Requires SpaceMan 0.1.25 or later."},
 	{"usage_limit_failover", "Let a launch or resume whose account is held at a usage limit use another account bound to the space for " +
 		"the same harness that is not held (1: on, 0: off, SpaceMan's default). A space routed through an LLM gateway never falls back to a " +
 		"direct account. Requires a SpaceMan version with usage limits (ADR-0079)."},
@@ -80,7 +82,7 @@ var spaceLimitAttrs = []limitAttr{
 // limitChecks are the limits checked at plan time beyond "at least 0" (SpaceMan checks the other bounds). The terminal
 // size limits take 0 (the node's default) or SpaceMan's terminal size bounds (proto.TerminalMin/Max*); the usage limits
 // take SpaceMan's config.LimitRanges; worktree_retention_days takes 0-36500 (0: never pruned);
-// worktree_cleanup_message_days takes 0-365 (0: never sent).
+// worktree_cleanup_message_days takes 0-365 (0: never sent); worker_stop_after_handback_minutes 0-1440 (0: never).
 var limitChecks = map[string]validator.Int64{
 	"terminal_cols": zeroOrBetween(40, 400),
 	"terminal_rows": zeroOrBetween(10, 200),
@@ -92,6 +94,7 @@ var limitChecks = map[string]validator.Int64{
 	"usage_limit_switch_max_per_day":     int64validator.Between(0, 50),
 	"usage_limit_wait_if_reset_within":   int64validator.Between(0, 1440),
 	"usage_limit_min_headroom_percent":   int64validator.Between(0, 100),
+	"worker_stop_after_handback_minutes": int64validator.Between(0, 1440),
 	"worktree_retention_days":            int64validator.Between(0, 36500),
 	"worktree_cleanup_message_days":      int64validator.Between(0, 365),
 }
