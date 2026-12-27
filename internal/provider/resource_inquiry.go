@@ -171,7 +171,7 @@ func (r *inquirySettingsResource) Schema(_ context.Context, _ resource.SchemaReq
 					"summary_paths": schema.SetAttribute{Required: true, ElementType: types.StringType,
 						MarkdownDescription: "Files and folders readable at every level (`*` and `?` within a name); `[]` for none."},
 				}}},
-			"extra_text":   text("What the model is told about the project (at most 8,000 characters). An answer can repeat it.", "", stringvalidator.LengthAtMost(8000)),
+			"extra_text":   text("What the model is told about the project (at most 8,000 characters). An answer can repeat it.", "", stringvalidator.UTF8LengthAtMost(8000)),
 			"denied_paths": stringSetAttr("Paths never readable, besides what SpaceMan always denies, such as keys and `.env` files."),
 			"public_names": stringSetAttr("Real names, such as the space's, that don't hold an answer for review."),
 			"link_hosts": stringSetAttr("Host names an answer may link to (no scheme, port or path).",
@@ -253,15 +253,16 @@ func (r *inquirySettingsResource) addError(ctx context.Context, d *diag.Diagnost
 	addAPIError(d, summary, err)
 }
 
-// save writes the settings at version. A refusal to turn on for lack of a confirmed account says who confirms it.
+// save writes the settings at version. A refusal to turn on for lack of a confirmed account says who confirms it: that
+// refusal is the one whose detail is the account's current problem.
 func (r *inquirySettingsResource) save(ctx context.Context, spaceID string, version int64, in client.InquirySettings, d *diag.Diagnostics) (*client.InquirySettings, bool) {
 	s, err := r.c.SetInquirySettings(ctx, spaceID, version, in)
 	if err == nil {
 		return s, true
 	}
 	var ae *client.APIError
-	if in.Enabled && errors.As(err, &ae) && !client.IsNotFound(err) {
-		if a, aerr := r.c.GetInquiryAccount(ctx, spaceID); aerr == nil && a.Problem != "" {
+	if in.Enabled && errors.As(err, &ae) && ae.Code == "precondition_failed" {
+		if a, aerr := r.c.GetInquiryAccount(ctx, spaceID); aerr == nil && a.Problem != "" && ae.Detail == a.Problem {
 			d.AddError("Inquiries need an account confirmed by an installation administrator", err.Error()+
 				"\n\nInquiries can't run in this space now: "+a.Problem+"\n\nAn installation administrator chooses and confirms the account "+
 				"in SpaceMan; Terraform does not do it. Apply again afterwards, or set enabled = false.")
