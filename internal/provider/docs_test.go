@@ -198,9 +198,9 @@ policies, approval policies, knowledge bases, dream configurations, limit overri
 cross-space settings and peer grants, users with their grants and linked sign-in identities, OIDC providers with group
 mappings, and API tokens for external services. Runtime state (runs, tasks, inbox items, messages, schedule occurrences, cross-space requests, human-action
 requests and responses, approvals, recordings) is never managed, and neither are password reset tokens, SSO link
-invitations, passwords and MFA enrollment. Two resources do return a secret SpaceMan shows only once and keep it in the
+invitations, passwords and MFA enrollment. Some resources do return a secret SpaceMan shows only once and keep it in the
 state: ` + "`spaceman_node`" + ` (its enrollment token) and ` + "`spaceman_api_token`" + ` (an API token for an external service, SpaceMan
-ADR-0116); see below.
+ADR-0116); see below. ` + "`spaceman_webhook_source`" + ` keeps a secret too when SpaceMan generated it.
 
 ## Drift and ownership
 

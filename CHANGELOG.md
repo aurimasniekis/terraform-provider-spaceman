@@ -6,6 +6,10 @@ All notable changes to this provider are documented here. The format is based on
 ## [Unreleased]
 
 ### Added
+- `spaceman_webhook_source` and `spaceman_webhook_grant`: GitLab webhook sources and the projects a space receives from
+  them (SpaceMan ADR-0129). **Need a SpaceMan release newer than 0.1.33**; an older one is reported as such. A signing
+  token given in the write-only `signing_token_wo` never reaches the state; without it SpaceMan generates the secret,
+  which the provider keeps in the state as the sensitive `secret`. Raise `signing_token_wo_version` to rotate.
 - `spaceman_space_limits.worker_stop_after_handback_minutes` (0-1440; SpaceMan's default 5; 0: never): how long a finished
   worker run may sit idle before SpaceMan stops it (SpaceMan ADR-0120). **Needs SpaceMan 0.1.25 or later** when set; a
   configuration without it keeps working against an older SpaceMan.
