@@ -6,6 +6,10 @@ All notable changes to this provider are documented here. The format is based on
 ## [Unreleased]
 
 ### Added
+- `spaceman_space_inquiry_settings`: a space's read-only inquiries (SpaceMan ADR-0130). **Needs a SpaceMan release newer
+  than 0.1.33**; an older one is reported as such. Terraform owns all of the settings, off by default, and destroy restores
+  the defaults. Turning inquiries on needs an account confirmed by an installation administrator in SpaceMan, which
+  Terraform does not do.
 - `spaceman_webhook_source` and `spaceman_webhook_grant`: GitLab webhook sources and the projects a space receives from
   them (SpaceMan ADR-0129). **Need a SpaceMan release newer than 0.1.33**; an older one is reported as such. A signing
   token given in the write-only `signing_token_wo` never reaches the state; without it SpaceMan generates the secret,

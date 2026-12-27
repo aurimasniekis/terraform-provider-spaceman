@@ -213,7 +213,8 @@ Two resources differ on purpose. ` + "`spaceman_space_limits`" + ` owns exactly 
 attribute clears that override (the installation default applies again), overrides of other limits set elsewhere are kept,
 and destroying the resource clears only the overrides it owns. Authorization grants are owned whole:
 ` + "`spaceman_xspace_peer`" + ` (every flag defaults to off, so a flag turned on in the UI is drift), ` + "`spaceman_user_grants`" + ` and
-` + "`spaceman_space_accounts`" + ` (the whole set).
+` + "`spaceman_space_accounts`" + ` (the whole set). ` + "`spaceman_space_inquiry_settings`" + `, which opens data to outside
+callers, is owned whole too.
 
 Every update sends ` + "`If-Match`" + ` with the object version read during the last refresh (kept in private state), so an apply never
 overwrites a change made after the plan was computed: it fails with a conflict and the next plan shows the change. Creates

@@ -170,8 +170,10 @@ type request struct {
 	path    string // relative to the base, starting with /
 	query   url.Values
 	body    any
-	ifMatch int64  // > 0: If-Match "<n>"
-	idemKey string // non-empty: Idempotency-Key (and the request may be retried)
+	ifMatch int64 // > 0: If-Match "<n>"
+	// ifMatchZero sends If-Match "0" when ifMatch is 0: the operations that take it for "never set".
+	ifMatchZero bool
+	idemKey     string // non-empty: Idempotency-Key (and the request may be retried)
 }
 
 // do performs a request and decodes a JSON response into out (when non-nil). GETs and creates carrying an
@@ -230,7 +232,7 @@ func (c *Client) once(ctx context.Context, r request, payload []byte, out any) (
 	if payload != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	if r.ifMatch > 0 {
+	if r.ifMatch > 0 || r.ifMatchZero {
 		req.Header.Set("If-Match", `"`+strconv.FormatInt(r.ifMatch, 10)+`"`)
 	}
 	if r.idemKey != "" {

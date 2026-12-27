@@ -161,6 +161,7 @@ func (p *spacemanProvider) Resources(context.Context) []func() resource.Resource
 		newSpaceTelegramResource,
 		newWebhookSourceResource,
 		newWebhookGrantResource,
+		newInquirySettingsResource,
 	}
 }
 
