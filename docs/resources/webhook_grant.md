@@ -7,7 +7,7 @@ description: |-
 
 # spaceman_webhook_grant (Resource)
 
-Gives a space a GitLab project or group of an installation's webhook source (`/webhook-sources/{source_id}/grants`, SpaceMan ADR-0129). Without a grant the space sees none of the source's events. It **needs a SpaceMan release newer than 0.1.33**, and the provider's token must be an installation administrator's. A space's own source has no grants. Every change replaces the grant. Import with `<source_id>/<grant_id>`.
+Gives a space a GitLab project or group of an installation's webhook source (`/webhook-sources/{source_id}/grants`, SpaceMan ADR-0129). Without a grant the space sees none of the source's events. It **needs SpaceMan 0.1.34 or later**, and the provider's token must be an installation administrator's. A space's own source has no grants. Every change replaces the grant. Import with `<source_id>/<grant_id>`.
 
 ## Example Usage
 

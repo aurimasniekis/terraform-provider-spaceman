@@ -90,7 +90,7 @@ func TestFleetScopeGrantErrors(t *testing.T) {
 	}
 }
 
-// SpaceMan rewrites granted_at and granted_by on every PUT, so an update must plan them as unknown: a
+// SpaceMan before 0.1.34 rewrites granted_at and granted_by on every PUT, so an update must plan them as unknown: a
 // UseStateForUnknown here fails a reason change with "Provider produced inconsistent result after apply".
 func TestFleetScopeGrantWriteFactsNotHeld(t *testing.T) {
 	var resp resource.SchemaResponse

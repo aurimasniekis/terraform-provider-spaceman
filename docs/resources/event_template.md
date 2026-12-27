@@ -7,7 +7,7 @@ description: |-
 
 # spaceman_event_template (Resource)
 
-A custom event template (`/event-templates`). `definition` and `notes` describe the latest published version; changing them publishes the next immutable version (`PUT /event-templates/{id}/draft`, `POST /event-template-versions/{id}/publish`). Subscriptions that follow the latest version move to it when its subject stays the same; the others are reported. SpaceMan has no API to rename or delete a template: identifying fields are fixed and destroying the resource only removes it from Terraform's state.
+A custom event template (`/event-templates`). `definition` and `notes` describe the latest published version; changing them publishes the next immutable version (`PUT /event-templates/{id}/draft`, `POST /event-template-versions/{id}/publish`). Subscriptions that follow the latest version move to it when its subject stays the same and they do not include confidential events; the others are reported. SpaceMan has no API to rename or delete a template: identifying fields are fixed and destroying the resource only removes it from Terraform's state.
 
 ## Example Usage
 

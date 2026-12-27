@@ -58,9 +58,9 @@ and `terminal_rows` need SpaceMan **v0.1.1** or later.
 | `spaceman_telegram_bot` | `/telegram/bot` (singleton, import ID `telegram-bot`; write-only `bot_token_wo`; destroy turns Telegram off) |
 | `spaceman_telegram_settings` | `/telegram/settings` (singleton, import ID `telegram-settings`; link policy, lifetimes, limits, notification defaults; destroy resets to defaults) |
 | `spaceman_space_telegram` | `/spaces/{id}/telegram` (a space's Telegram opt-in; removed on destroy) |
-| `spaceman_space_inquiry_settings` | `/spaces/{id}/inquiry-settings` (owned whole, off by default; destroy restores the defaults; SpaceMan newer than 0.1.33) |
-| `spaceman_webhook_source` | `/webhook-sources` (GitLab webhooks; write-only `signing_token_wo`, or a generated secret kept in the state; SpaceMan newer than 0.1.33) |
-| `spaceman_webhook_grant` | `/webhook-sources/{id}/grants` (which space receives which GitLab project or group; SpaceMan newer than 0.1.33) |
+| `spaceman_space_inquiry_settings` | `/spaces/{id}/inquiry-settings` (owned whole, off by default; destroy restores the defaults; SpaceMan 0.1.34 or later) |
+| `spaceman_webhook_source` | `/webhook-sources` (GitLab webhooks; write-only `signing_token_wo`, or a generated secret kept in the state; SpaceMan 0.1.34 or later) |
+| `spaceman_webhook_grant` | `/webhook-sources/{id}/grants` (which space receives which GitLab project or group; SpaceMan 0.1.34 or later) |
 
 Data sources: `spaceman_node`, `spaceman_nodes`, `spaceman_space`, `spaceman_spaces`, `spaceman_event_template`,
 `spaceman_space_limits` (effective values and sources), `spaceman_user`.

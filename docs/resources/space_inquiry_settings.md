@@ -7,7 +7,7 @@ description: |-
 
 # spaceman_space_inquiry_settings (Resource)
 
-A space's read-only inquiries (`GET/PUT /spaces/{id}/inquiry-settings`, SpaceMan ADR-0130): whether outside callers may ask about the project, and what a model may read to answer. It **needs a SpaceMan release newer than 0.1.33**, and the provider's token must be an installation administrator's.
+A space's read-only inquiries (`GET/PUT /spaces/{id}/inquiry-settings`, SpaceMan ADR-0130): whether outside callers may ask about the project, and what a model may read to answer. It **needs SpaceMan 0.1.34 or later**, and the provider's token must be an installation administrator's.
 
 **Turned on, answers leave the installation**, by default without a person looking at them. Turning on, and widening while on, also needs an account that an installation administrator has confirmed in SpaceMan; Terraform does not confirm it. Because this opens data to outsiders, Terraform owns all of the settings: an attribute left out is SpaceMan's default, and a change in the UI is drift, and creating the resource replaces what was set there. Destroying the resource turns inquiries off and restores the defaults, which ends every unfinished inquiry. Narrowing also ends the inquiries that could read what is taken away. Import with the space ID.
 

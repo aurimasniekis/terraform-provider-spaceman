@@ -49,8 +49,8 @@ resource "spaceman_event_subscription" "all_dialogs" {
 ### Read-Only
 
 - `fleet_subscriptions` (Number) How many of the space's subscriptions currently use `ingest_own_scope = "fleet"` (read-only).
-- `granted_at` (String) When SpaceMan last wrote the grant, on creation or when its reason was replaced (RFC 3339).
-- `granted_by` (String) Who last wrote the grant.
+- `granted_at` (String) When the space was first given the grant (RFC 3339); replacing the reason keeps it. SpaceMan before 0.1.34 sets it again on every write, and a grant made there keeps the time of its last write after an upgrade.
+- `granted_by` (String) Who first gave the grant. Before SpaceMan 0.1.34: who last wrote it, which a grant made there keeps after an upgrade.
 
 ## Import
 

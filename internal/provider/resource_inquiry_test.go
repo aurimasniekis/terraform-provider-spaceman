@@ -95,7 +95,7 @@ func TestInquirySettingsErrors(t *testing.T) {
 	}
 	older, d = true, nil
 	r.save(context.Background(), "spc_1", 0, in, &d)
-	if e := d.Errors(); len(e) != 1 || !strings.Contains(e[0].Detail(), needsNewerSpaceMan) {
+	if e := d.Errors(); len(e) != 1 || !strings.Contains(e[0].Detail(), needsSpaceMan0134) {
 		t.Fatalf("older server = %v", d)
 	}
 }

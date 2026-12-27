@@ -24,7 +24,7 @@ func TestSubscriptionIncludeConfidentialRefused(t *testing.T) {
 		hint string
 	}{
 		{"not an administrator", forbidden, true, "installation administrators only"},
-		{"older server", older, true, needsNewerSpaceMan},
+		{"older server", older, true, needsSpaceMan0134},
 		{"not sent", forbidden, false, ""},
 		{"another permission", &client.APIError{Status: http.StatusForbidden, Detail: "no permission"}, true, ""},
 	} {
@@ -34,7 +34,7 @@ func TestSubscriptionIncludeConfidentialRefused(t *testing.T) {
 		if c.hint != "" && !strings.Contains(detail, c.hint) {
 			t.Errorf("%s: %q lacks %q", c.name, detail, c.hint)
 		}
-		if c.hint == "" && (strings.Contains(detail, "installation administrators only") || strings.Contains(detail, needsNewerSpaceMan)) {
+		if c.hint == "" && (strings.Contains(detail, "installation administrators only") || strings.Contains(detail, needsSpaceMan0134)) {
 			t.Errorf("%s: unexpected hint in %q", c.name, detail)
 		}
 	}
