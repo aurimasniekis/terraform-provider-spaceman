@@ -165,9 +165,9 @@ func (r *webhookSourceResource) Metadata(_ context.Context, req resource.Metadat
 }
 
 func (r *webhookSourceResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
-	optStringSet := func(desc string, check validator.Set) schema.SetAttribute {
+	optStringSet := func(desc string, checks ...validator.Set) schema.SetAttribute {
 		return schema.SetAttribute{Optional: true, Computed: true, ElementType: types.StringType, MarkdownDescription: desc,
-			PlanModifiers: []planmodifier.Set{setplanmodifier.UseStateForUnknown()}, Validators: []validator.Set{check}}
+			PlanModifiers: []planmodifier.Set{setplanmodifier.UseStateForUnknown()}, Validators: checks}
 	}
 	stable := func(desc string) schema.StringAttribute {
 		return schema.StringAttribute{Computed: true, MarkdownDescription: desc,
@@ -188,7 +188,8 @@ func (r *webhookSourceResource) Schema(_ context.Context, _ resource.SchemaReque
 				Validators: []validator.String{stringvalidator.RegexMatches(webhookSourceName, "must be 2-63 lowercase letters, digits and dashes")}},
 			"space_id": schema.StringAttribute{Optional: true, MarkdownDescription: "The owning space. Left out: the installation's source. Changing it replaces the source.",
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()}},
-			"gitlab_url": schema.StringAttribute{Required: true, MarkdownDescription: "The GitLab's address; links to other hosts are dropped from events."},
+			"gitlab_url": schema.StringAttribute{Required: true, MarkdownDescription: "The GitLab's address; links to other hosts are dropped from events.",
+				Validators: []validator.String{stringvalidator.UTF8LengthAtMost(500)}},
 			"auth_mode": optString("`signing` (default, GitLab 19.0 and later) or `secret_token` (older GitLab; no replay protection, needs an https "+
 				"public address, the secret is always generated). Changing it ends the old secret at once.",
 				stringvalidator.OneOf("signing", "secret_token")),
@@ -196,9 +197,9 @@ func (r *webhookSourceResource) Schema(_ context.Context, _ resource.SchemaReque
 				"**`enabled = true` turns a source on again that a restore of SpaceMan disabled**: a restore brings back revoked grants and old " +
 				"secrets, so it disables every source until an administrator has reviewed it, and the next apply would skip that review. Leave " +
 				"`enabled` out, or review the source first; a refresh warns about a source SpaceMan disabled."),
-			"allowed_projects": optStringSet("Projects (`group/project`) and groups (`group/`) the source accepts. Left out: kept as is (empty on create: no restriction). Set `[]` to lift it. Entries must differ by more than case.", distinctIgnoringCase{}),
+			"allowed_projects": optStringSet("Projects (`group/project`) and groups (`group/`) the source accepts. Left out: kept as is (empty on create: no restriction). Set `[]` to lift it. Entries must differ by more than case.", setvalidator.SizeAtMost(200), distinctIgnoringCase{}),
 			"allowed_addresses": optStringSet("IP addresses and CIDR ranges requests may come from, in canonical form. Left out: kept as is (empty on create: no "+
-				"restriction). Set `[]` to lift it.", setvalidator.ValueStringsAre(canonicalAddress{})),
+				"restriction). Set `[]` to lift it.", setvalidator.SizeAtMost(100), setvalidator.ValueStringsAre(canonicalAddress{})),
 			"signing_token_wo": schema.StringAttribute{Optional: true, WriteOnly: true, Sensitive: true,
 				Validators: []validator.String{signingTokenFormat{}},
 				MarkdownDescription: "A signing token GitLab generated (`whsec_…`), signing mode only (write-only). Sent on create, on a change of " +
@@ -473,7 +474,9 @@ func (r *webhookGrantResource) Schema(_ context.Context, _ resource.SchemaReques
 			"id":        idAttr("The grant ID."),
 			"source_id": requiredReplace("The installation's webhook source."),
 			"space_id":  requiredReplace("The space that receives the events (not archived)."),
-			"path":      requiredReplace("A project (`group/project`) or, ending in `/`, a group with its subgroups (`group/`)."),
+			"path": schema.StringAttribute{Required: true, MarkdownDescription: "A project (`group/project`) or, ending in `/`, a group with its subgroups (`group/`).",
+				Validators:    []validator.String{stringvalidator.UTF8LengthAtMost(500)},
+				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()}},
 			"project_id": schema.Int64Attribute{Optional: true, Validators: []validator.Int64{int64validator.AtLeast(1)},
 				MarkdownDescription: "Pins a project's grant to GitLab's project ID (not for a group).",
 				PlanModifiers:       []planmodifier.Int64{int64planmodifier.RequiresReplace()}},
